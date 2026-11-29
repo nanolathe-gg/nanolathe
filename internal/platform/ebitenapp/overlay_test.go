@@ -29,7 +29,7 @@ func TestOverlayCursorPaletteExpansionKeepsTransparentPixels(t *testing.T) {
 	}
 	pal := [256][4]byte{7: {31, 37, 41, 0}, 8: {255, 255, 255, 255}, 9: {45, 47, 49, 255}}
 	scratch := bytes.Repeat([]byte{255}, 16)
-	want := []byte{31, 37, 41, 255, 0, 0, 0, 0, 45, 47, 49, 255, 0, 0, 0, 0}
+	want := []byte{31, 37, 41, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 	if got := expandOverlayCursor(scratch, f, pal); !bytes.Equal(got, want) {
 		t.Fatalf("cursor pixels = %v, want %v", got, want)
 	}

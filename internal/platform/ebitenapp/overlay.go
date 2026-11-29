@@ -118,8 +118,8 @@ func expandOverlayCursor(buf []byte, f *formats.GAFFrame, palette [256][4]byte) 
 	size := int(f.Width) * int(f.Height)
 	buf = slices.Grow(buf[:0], size*4)[:size*4]
 	clear(buf)
-	for i, index := range f.Pixels[:min(len(f.Pixels), size)] {
-		if i < len(f.Transparent) && f.Transparent[i] {
+	for i, index := range f.Pixels[:min(len(f.Pixels), len(f.Transparent), size)] {
+		if f.Transparent[i] {
 			continue
 		}
 		c := palette[index]
