@@ -8,10 +8,8 @@ import (
 	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/nanolathe-gg/nanolathe/internal/gameplay"
 	"github.com/nanolathe-gg/nanolathe/internal/input"
 	"github.com/nanolathe-gg/nanolathe/internal/platform/screenkit"
-	"github.com/nanolathe-gg/nanolathe/internal/session"
 	"github.com/nanolathe-gg/nanolathe/internal/settings"
 )
 
@@ -729,18 +727,36 @@ func (s *nlScreen) drawMouseRows(screen *ebiten.Image, r screenkit.Rect) {
 		if reason != "" {
 			sub.Top = nlAmber
 			bf.Draw(screen, reason, r.X+16*u, y+42*u, fitStyle(bf, reason, sub, textW, 8*u))
-		} else if c.key == "zoomstyle" && s.draft.pres.Renderer == "classic" && v != settings.ZoomNone {
-			bf.Draw(screen, "Native 1× / 2× zoom", r.X+16*u, y+42*u, fitStyle(bf, "Native 1× / 2× zoom", sub, textW, 8*u))
-		} else if c.key == "zoomstyle" && session.BaseModeOf(s.draft.gameplay) == gameplay.Community39 && s.draft.pres.Overview == settings.OverviewMegamap {
-			bf.Draw(screen, "Megamap active; select zoom.", r.X+16*u, y+42*u, fitStyle(bf, "Megamap active; select zoom.", screenkit.Style{Size: 10.5 * u, Top: nlAmber}, textW, 8*u))
 		} else if len(c.subs) > v {
-			bf.Draw(screen, c.subs[v], r.X+16*u, y+42*u, fitStyle(bf, c.subs[v], sub, textW, 8*u))
+			label := c.subs[v]
+			if c.key == "zoomstyle" {
+				p, mode := s.draft.pres, s.draft.gameplay
+				switch {
+				case separateMegamapSelected(mode, p):
+					label, sub.Top = "Megamap active; select zoom.", nlAmber
+				case p.Renderer == "classic" && p.ZoomStyle != settings.ZoomNone:
+					label = "Native 1× / 2× zoom"
+					v = cameraZoomStage(settings.ZoomDefault)
+				case p.ZoomStyle == settings.ZoomDefault:
+					if cameraStyleFor(mode, p) == battleZoomLegacy {
+						label = "Legacy zoom presets"
+					} else {
+						label = "Continuous with Zoom lock"
+					}
+				}
+			}
+			bf.Draw(screen, label, r.X+16*u, y+42*u, fitStyle(bf, label, sub, textW, 8*u))
 		}
 		bx := r.X + 250*u
 		for i, step := range c.steps {
 			disabled := reason != "" || configurationValueUnavailable(c.key, i, s.draft.gameplay, s.draft.pres) != ""
-			if c.key == "zoomstyle" && s.draft.pres.Renderer == "classic" && i == settings.ZoomSmooth {
-				step = "Classic"
+			if c.key == "zoomstyle" && s.draft.pres.Renderer == "classic" {
+				if disabled {
+					continue
+				}
+				if i == cameraZoomStage(settings.ZoomDefault) {
+					step = "Classic"
+				}
 			}
 			st := screenkit.Style{Size: max(7, 12*u), Tracking: 0.06, Upper: true, Align: 1}
 			w := max(70*u, df.Measure(step, st)+24*u)
@@ -863,14 +879,18 @@ func (s *nlScreen) drawMouse(screen *ebiten.Image, r screenkit.Rect) {
 	}
 	row(top+10*u, "Left button", leftText)
 	row(top+90*u, "Right button", rightText)
-	wheelText := "Smooth camera zoom pauses at Zoom lock."
-	if s.draft.pres.ZoomStyle == settings.ZoomStepped {
-		wheelText = "Camera zoom steps include Zoom lock."
-	} else if s.draft.pres.ZoomStyle == settings.ZoomNone {
-		wheelText = "Camera zoom is disabled."
-	}
-	if reason := configurationUnavailable("zoomlock", s.draft.gameplay, s.draft.pres); reason != "" {
-		wheelText = reason
+	wheelText := configurationUnavailable("zoomlock", s.draft.gameplay, s.draft.pres)
+	if s.draft.pres.Renderer != "classic" {
+		switch cameraStyleFor(s.draft.gameplay, s.draft.pres) {
+		case battleZoomSmooth:
+			wheelText = "Smooth camera zoom pauses at Zoom lock."
+		case battleZoomStepped:
+			wheelText = "Camera zoom steps include Zoom lock."
+		case battleZoomNone:
+			wheelText = "Camera zoom is disabled."
+		case battleZoomLegacy:
+			wheelText = "The wheel cycles the legacy zoom presets."
+		}
 	}
 	row(top+170*u, "Wheel", wheelText)
 	row(top+250*u, "On the minimap", mini)

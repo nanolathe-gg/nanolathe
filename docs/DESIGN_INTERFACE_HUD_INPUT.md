@@ -2649,12 +2649,12 @@ it out: there the Nanolathe screen (§3.17) owns these choices, and the
 Community pages move up one spacing. The engine adds its gadget and builds
 a page from the VISUALS canvas, label style and control dimensions. The front
 end uses the original options background; battle uses the game's tiled window background.
-BUTTONS0 and stagebuttn2/3 from the game assets supply the buttons and controls.
+BUTTONS0 and stagebuttn2/3/4 from the game assets supply the buttons and controls.
 No retail asset is copied into the repository or changed on disk.
 
 The page contains a captioned Gameplay (Strict 3.1 / Community 3.9 / Modern)
 row. Compact Renderer (Classic / Modern), FPS (30 / 60 / 120), Sidebar (6 / Flow),
-Camera Zoom (Smooth / Steps / Off), Modern Icons (Modern / Community 3.9),
+Camera Zoom (Default / Smooth / Steps / Off), Modern Icons (Modern / Community 3.9),
 Radar dots (No dots / Visible dots / Attackable dots), Glow, Water, Lights,
 Metal, Heat and Marks controls carry their own names.
 The icon button abbreviates Community as Comm to fit the authored font; its
@@ -2663,9 +2663,9 @@ switches sit directly together at their authored height, so the
 page fits the in-battle column as well as the front-end one. Restore Defaults
 and Undo Changes retain their authored dimensions with a clear gap after the
 preferences and between each other. Zoom, icons and radar dots preview live and share the
-ordinary page Undo, defaults, Cancel and persistence transactions. Camera zoom
-and icons are available under Modern and Community camera controls; radar dots
-retain their rule boundary. DESIGN_GPU_RENDERER §16.6 and §18.7 own the camera
+ordinary page Undo, defaults, Cancel and persistence transactions. Every
+ruleset offers the zoom selector, and the icon selector is available with free
+camera zoom. Radar dots retain their rule boundary. DESIGN_GPU_RENDERER §16.6 and §18.7 own the camera
 controls. The main-menu Controls screen's Mouse table scrolls when these and
 the existing rows exceed its height.
 
@@ -3173,10 +3173,9 @@ by a simulation phase, and is not saved [I6].
   that factor, with no snap band or resistance to leaving on a fresh gesture.
   Controls → Mouse owns Zoom lock (`presentation.zoomLockPercent`, default 100); 120
   chooses approximately 1.2× and replaces the native stop in both Smooth and
-  Steps. Camera zoom also offers No zoom: fixed native 1×, no pinch, wheel,
-  F9 or whole-map Tab zoom, with panning intact and Tab opening Options.
-  The choice is host policy under Modern and Community camera controls; Strict
-  and the separate Community megamap ignore it. Wheel input then needs 180 host
+  Steps. Camera zoom also offers No zoom, a native 1× view with ordinary
+  panning. Every ruleset honors explicit camera choices. Default keeps the
+  earlier controls, and the separate megamap keeps its own bindings. Wheel input then needs 180 host
   milliseconds of quiet before a new burst can leave the stop; pinch needs a
   fresh gesture. The world point under the pointer stays put within the camera bounds. Camera zoom
   centres an axis while the whole map fits on it, then limits panning to its
@@ -4504,35 +4503,30 @@ ProTA 4.8 draw engine's full-screen minimap
 ([ProTA 4.8 shipped megamap](../research/extensions/draw-engine-interface.md#prota-48-shipped-megamap)).
 It enters no digest, fingerprint or save, and reads only the committed frame,
 the immutable catalog and terrain, and host input [I6].
-**Nanolathe Modern policy (user-authorized 2026-09-30):** the host selects the
-overview from the selected set's existing base layer. Modern uses camera zoom
-instead of this megamap (DESIGN_GPU_RENDERER §16.6–16.8); F9 fits the
-whole map and returns, with F2 opening Options. Modern also honors the stored
-Tab choice (user-authorized 2026-10-01): `presentation.overview = 0` (Options, default) opens and closes
-Options; `1` (Overview) fits the whole map and returns on Tab release. Modern
-No zoom keeps Tab for Options. Community 3.9 honors `presentation.overview`:
-`0` (Tab: Options, default) enables the same host camera preferences as Modern,
-including pinch, wheel, F9 and explicit battle-entry zoom; `1` selects the
-separate megamap and disables those camera zoom bindings. ProTA's config
-recommends `1`, while Escalation declares no overview preference. A Community
-gameplay floor therefore does not impose ProTA's recommended presentation.
-Both configuration surfaces let the player return to camera zoom by selecting
-Tab: Options without changing the rules. They also keep Camera zoom selectable
-while the megamap is active: explicitly selecting Continuous or Steps switches
-Tab to Options in the same edit, even when reselecting the stored zoom style.
-This lets saved base or per-mod overview preferences be cleared directly from
-the zoom control (issue #99). No zoom leaves the selected overview intact.
-The front-end draft treats the two preferences as one edit for mod locks,
-Cancel, Restore and per-mod persistence, recording the actual Tab change so
-a later rules selection does not drop it at Apply. The in-battle transaction
-also remembers that the zoom selector changed Tab so Undo restores the entry
-choice after a rules change. Modern's camera card retains its independent Tab
-choice on Restore. Merely loading preferences changes
-neither. Zoom lock and icon style still require the camera consumer.
-Strict 3.1 retains the
-`presentation.overview` preference: `0` (Options, default) keeps Tab/F2 options and
-the earlier three camera presets; `1` (Overview) installs the megamap below.
-Modern with the Classic renderer keeps its earlier Tab/F9 controls.
+**Overview selection.** Under Modern rules, Tab Overview fits the whole map
+and returns on Tab release with Enhanced zoom enabled. Tab Options (default)
+opens and closes Options. F9 fits the map and returns, and F2 opens Options.
+Modern with No zoom or Classic keeps Tab for Options.
+
+Under Strict 3.1 and Community 3.9, Tab Overview selects the separate megamap.
+Tab Options keeps the battle camera available. Default camera zoom keeps
+Strict's legacy presets and Community's Smooth zoom. Continuous, Steps and No
+zoom are explicit host choices across rulesets (issue #218). With the
+separate megamap selected, explicitly choosing Continuous or Steps switches
+Tab to Options in the same edit, including when reselecting the stored zoom
+style (issue #99). Selecting Tab Overview again restores the separate
+megamap. Default and No zoom leave the selected overview intact. ProTA's
+config recommends the megamap, while Escalation declares no overview
+preference. Community's gameplay floor therefore permits either overview.
+
+The front-end draft treats a linked camera and Tab edit as one transaction
+for mod locks, Cancel, Restore and per-mod persistence. It records Tab
+changes so a later rules selection keeps them at Apply. In battle the
+transaction also remembers a linked Tab change for Undo after a rules
+change. Battle Options respects mod locks on the zoom style and linked Tab
+change. The Controls screen offers the mod's override confirmation. Modern's
+camera card retains its independent Tab choice on Restore.
+Zoom lock and icon style require free camera zoom in the Enhanced renderer.
 Both renderers draw the community megamap identically because it is one
 indexed surface recorded after the world, not a camera factor: it is **not**
 §16's strategic view and changes no zoom step, floor or picker there. The
@@ -5741,15 +5735,15 @@ pending preset export, target-content locks and detached sidebar preferences.
 `TestCommunityContentCameraPreferences` loads the shipped Escalation and ProTA
 configs to lock the separate gameplay-floor and overview recommendations.
 `TestCommunityConfigurationCanLeaveMegamapForCameraZoom` and
-`TestNLScreenCommunityCanRestoreCameraZoom` lock both configuration surfaces and
+`TestNLScreenCanRestoreCameraZoom` lock both configuration surfaces and
 the saved host choice. `TestEscalationSavedMegamapCanEnableZoomDirectly` covers
 inherited base and per-mod overview values, reselecting Continuous, selecting
 Steps, per-mod save/reload and actual camera magnification;
-`TestCommunityBattleOptionsCanEnableZoomDirectly` covers the in-battle selector.
+`TestBattleOptionsCanLeaveSeparateMegamapForCameraZoom` covers the in-battle selector under Strict and Community.
 `TestCommunityZoomApplyAfterModeSwitch` and `TestCommunityZoomUndoAfterModeSwitch`
 lock the linked edit across later rules changes; `TestModernZoomCardRestoreKeepsIndependentTabChoice`
 preserves Modern's separate Tab preference.
-Camera mode/lock tests preserve Strict and megamap controls.
+Camera mode and lock tests preserve the legacy default and megamap controls.
 
 **Open.** Mouse buttons are not rebindable: the Mouse tab offers the
 retail Interface Types and the existing switches. A mod's own key profile is

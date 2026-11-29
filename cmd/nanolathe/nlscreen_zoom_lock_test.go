@@ -75,7 +75,7 @@ func TestNLScreenZoomLockDraftApplySaveCancel(t *testing.T) {
 }
 
 func TestNLScreenZoomStyleAndIconsApplyIndependently(t *testing.T) {
-	for _, zoom := range []int{settings.ZoomNone, settings.ZoomStepped, settings.ZoomSmooth} {
+	for _, zoom := range []int{settings.ZoomDefault, settings.ZoomNone, settings.ZoomStepped, settings.ZoomSmooth} {
 		for _, icons := range []int{settings.StrategicIconsModern, settings.StrategicIconsCommunity} {
 			t.Run(fmt.Sprintf("zoom%d-icons%d", zoom, icons), func(t *testing.T) {
 				t.Setenv(settings.EnvPath, filepath.Join(t.TempDir(), "settings.json"))
@@ -87,10 +87,10 @@ func TestNLScreenZoomStyleAndIconsApplyIndependently(t *testing.T) {
 				for _, c := range s.controlRows() {
 					switch c.key {
 					case "zoomstyle":
-						if len(c.steps) != 3 || c.steps[settings.ZoomNone] != "No zoom" || c.steps[settings.ZoomSmooth] != "Continuous" {
+						if len(c.steps) != 4 || c.steps[cameraZoomStage(settings.ZoomDefault)] != "Default" || c.steps[cameraZoomStage(settings.ZoomNone)] != "No zoom" || c.steps[cameraZoomStage(settings.ZoomSmooth)] != "Continuous" {
 							t.Fatal("missing camera zoom choices")
 						}
-						s.setCard(*c, zoom)
+						s.setCard(*c, cameraZoomStage(zoom))
 					case "iconstyle":
 						if len(c.steps) != 2 {
 							t.Fatal("missing zoomed-out icon choices")
@@ -108,34 +108,40 @@ func TestNLScreenZoomStyleAndIconsApplyIndependently(t *testing.T) {
 	}
 }
 
-func TestNLScreenCommunityCanRestoreCameraZoom(t *testing.T) {
-	t.Setenv(settings.EnvPath, filepath.Join(t.TempDir(), "settings.json"))
-	file := settings.Defaults()
-	file.Gameplay = gameplay.Community39
-	file.Presentation.Overview = settings.OverviewMegamap
-	g, s := settingsRegressionScreen(nil, file)
-	g.settingsWritable = true
-	if reason := s.cardUnavailable(configurationCard(t, s, "zoomstyle")); reason != "" {
-		t.Fatalf("megamap prevented selecting camera zoom: %s", reason)
-	}
-	s.setCard(configurationCard(t, s, "tab"), settings.OverviewZoom)
-	for _, key := range []string{"zoomstyle", "zoomlock", "iconstyle"} {
-		if reason := s.cardUnavailable(configurationCard(t, s, key)); reason != "" {
-			t.Fatalf("Community %s stayed unavailable: %s", key, reason)
-		}
-	}
-	s.setCard(configurationCard(t, s, "zoomstyle"), settings.ZoomStepped)
-	s.setCard(configurationCard(t, s, "zoomlock"), 120-settings.ZoomLockMinPercent)
-	s.apply()
-	stored, err := settings.Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if g.gameplay != gameplay.Community39 || stored.Gameplay != gameplay.Community39 ||
-		g.presentation.Overview != settings.OverviewZoom || stored.Presentation.Overview != settings.OverviewZoom ||
-		g.presentation.ZoomStyle != settings.ZoomStepped || stored.Presentation.ZoomStyle != settings.ZoomStepped ||
-		g.presentation.ZoomLockPercent != 120 || stored.Presentation.ZoomLockPercent != 120 {
-		t.Fatalf("camera preference did not apply and persist independently: %+v", stored)
+func TestNLScreenCanRestoreCameraZoom(t *testing.T) {
+	for _, mode := range []gameplay.Mode{gameplay.Strict31, gameplay.Community39} {
+		t.Run(string(mode), func(t *testing.T) {
+			t.Setenv(settings.EnvPath, filepath.Join(t.TempDir(), "settings.json"))
+			file := settings.Defaults()
+			file.Gameplay = mode
+			file.Presentation.Overview = settings.OverviewMegamap
+			g, s := settingsRegressionScreen(nil, file)
+			g.settingsWritable = true
+			if reason := s.cardUnavailable(configurationCard(t, s, "zoomstyle")); reason != "" {
+				t.Fatalf("megamap prevented selecting camera zoom: %s", reason)
+			}
+			if mode == gameplay.Community39 {
+				s.setCard(configurationCard(t, s, "tab"), settings.OverviewZoom)
+			}
+			s.setCard(configurationCard(t, s, "zoomstyle"), cameraZoomStage(settings.ZoomStepped))
+			for _, key := range []string{"zoomstyle", "zoomlock", "iconstyle"} {
+				if reason := s.cardUnavailable(configurationCard(t, s, key)); reason != "" {
+					t.Fatalf("%s stayed unavailable: %s", key, reason)
+				}
+			}
+			s.setCard(configurationCard(t, s, "zoomlock"), 120-settings.ZoomLockMinPercent)
+			s.apply()
+			stored, err := settings.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if g.gameplay != mode || stored.Gameplay != mode ||
+				g.presentation.Overview != settings.OverviewZoom || stored.Presentation.Overview != settings.OverviewZoom ||
+				g.presentation.ZoomStyle != settings.ZoomStepped || stored.Presentation.ZoomStyle != settings.ZoomStepped ||
+				g.presentation.ZoomLockPercent != 120 || stored.Presentation.ZoomLockPercent != 120 {
+				t.Fatalf("camera preference did not apply and persist independently: %+v", stored)
+			}
+		})
 	}
 }
 
