@@ -72,6 +72,7 @@ type app struct {
 	// drawn with while the native overlay owns the layout (overlay.go).
 	overlayScale, overlayOffsetX, overlayOffsetY float64
 	overlayWasActive                             bool
+	overlayCursor                                overlayCursor
 	// windowW/windowH are the last selected host size. Logical menu/battle
 	// transitions do not change them (DESIGN_PRESENTATION_CLIENT §2.1).
 	windowW, windowH int
@@ -654,11 +655,13 @@ func (a *app) Draw(screen *ebiten.Image) {
 	if a.img == nil || a.img.Bounds().Dx() != width || a.img.Bounds().Dy() != height {
 		a.img = ebiten.NewImage(width, height)
 	}
-	a.img.WritePixels(a.c.Present())
-	if a.overlayActive() {
-		a.drawOverlayCanvas(screen, a.img)
+	if a.overlayWasActive {
+		pixels, cursor := a.c.PresentBelowCursor()
+		a.img.WritePixels(pixels)
+		a.drawOverlayCanvas(screen, a.img, cursor)
 		return
 	}
+	a.img.WritePixels(a.c.Present())
 	screen.DrawImage(a.img, &ebiten.DrawImageOptions{})
 }
 
@@ -791,6 +794,10 @@ func (a *app) drawModern(screen *ebiten.Image, width, height int, showFPS bool) 
 			submitStarted = time.Now()
 		}
 		a.gpu.SetStageTiming(a.trace != nil)
+		var cursor drawlist.Cursor
+		if a.overlayWasActive {
+			cursor = list.TakeCursor()
+		}
 		img := a.gpu.Execute(list, width, height)
 		if showFPS {
 			submit = time.Since(submitStarted)
@@ -810,8 +817,8 @@ func (a *app) drawModern(screen *ebiten.Image, width, height int, showFPS bool) 
 		}
 		if img != nil {
 			a.c.CommitStrategicPresentation()
-			if a.overlayActive() {
-				a.drawOverlayCanvas(screen, img)
+			if a.overlayWasActive {
+				a.drawOverlayCanvas(screen, img, cursor)
 			} else {
 				screen.DrawImage(img, &ebiten.DrawImageOptions{})
 			}

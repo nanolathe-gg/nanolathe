@@ -883,6 +883,22 @@ func (l *List) RecordCursor(c Cursor) {
 	l.cursor = append(l.cursor, c)
 }
 
+// TakeCursor removes the final software cursor so the window can present it
+// above a native-resolution overlay. A completed client frame records at most
+// one cursor, immediately before palette expansion.
+func (l *List) TakeCursor() Cursor {
+	i := len(l.order) - 2
+	if len(l.cursor) != 1 || i < 0 || l.order[i].fam != familyCursor || l.order[i+1].fam != familyExpand {
+		return Cursor{}
+	}
+	cursor := l.cursor[0]
+	l.order[i] = l.order[i+1]
+	l.order = l.order[:i+1]
+	clear(l.cursor)
+	l.cursor = l.cursor[:0]
+	return cursor
+}
+
 // PositionCursor places recorded software cursors at the latest logical host
 // position while preserving their resolved art and authored hotspot [07 §8].
 // The window calls this after joining its recorder and before replay; it does

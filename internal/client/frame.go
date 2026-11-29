@@ -96,8 +96,23 @@ func unitVisibleForFrame(frame *frame.Frame, u frame.UnitView, viewer uint8) boo
 //     bytes are never treated as GUIPAL source colors.
 //  3. The backend (backend_ebiten.go) uploads the RGBA bytes and presents them.
 func (c *Client) Frame() {
+	c.classicFrame(false)
+}
+
+// PresentBelowCursor returns the Classic surface and its detached cursor for
+// composition around a native-resolution overlay. Like Present, its pixels
+// are borrowed until the next frame.
+func (c *Client) PresentBelowCursor() ([]byte, drawlist.Cursor) {
 	if c == nil {
-		return
+		return nil, drawlist.Cursor{}
+	}
+	cursor := c.classicFrame(true)
+	return c.rgba, cursor
+}
+
+func (c *Client) classicFrame(detachCursor bool) drawlist.Cursor {
+	if c == nil {
+		return drawlist.Cursor{}
 	}
 	// The recording pass fills c.list with the whole frame — Clear, all draws,
 	// Cursor, Expand — without touching c.indexed. The single classic Replay is
@@ -112,7 +127,12 @@ func (c *Client) Frame() {
 	c.recordFrame()
 	c.recordModelGeometry = wasRecordingGeometry
 	c.geometryOnlyModels = wasGeometryOnly
+	var cursor drawlist.Cursor
+	if detachCursor {
+		cursor = c.list.TakeCursor()
+	}
 	c.list.Replay(c.classicSink())
+	return cursor
 }
 
 // recordFrame advances presentation and runs the committed-frame recording pass
