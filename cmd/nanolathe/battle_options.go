@@ -15,6 +15,7 @@ import (
 	"github.com/nanolathe-gg/nanolathe/internal/clock"
 	"github.com/nanolathe-gg/nanolathe/internal/gui"
 	"github.com/nanolathe-gg/nanolathe/internal/input"
+	"github.com/nanolathe-gg/nanolathe/internal/session"
 	"github.com/nanolathe-gg/nanolathe/internal/settings"
 	"github.com/nanolathe-gg/nanolathe/internal/ui"
 )
@@ -47,6 +48,63 @@ func (g *gameShell) battleOptionsSession() *battleSession {
 		return nil
 	}
 	return g.battle
+}
+
+// The menu exposes the same command as +ShootAll, in a live local battle.
+func (g *gameShell) battleShootAllOptions() *battleSession {
+	b := g.battleOptionsSession()
+	if b == nil || b.sess == nil || b.sess.Combat == nil || b.onlineBattle() {
+		return nil
+	}
+	return b
+}
+
+// queuedShootAll includes toggles already accepted before the Options dialog
+// paused command processing, so accepting an edit queues at most one toggle.
+func (b *battleSession) queuedShootAll() bool {
+	on := false
+	if b.sess.Snapshot != nil {
+		if current := b.sess.Snapshot.Current(); current != nil {
+			on = current.ShootAll
+		}
+	}
+	for _, command := range b.sess.PendingHumanCommands() {
+		if command.Kind == session.HumanShootAll {
+			on = !on
+		}
+	}
+	return on
+}
+
+func (g *gameShell) syncBattleShootAllOption() {
+	if optionsPanel == nil {
+		return
+	}
+	index := optionsPanel.Index("NSHOOTALL")
+	if b := g.battleShootAllOptions(); b != nil && index >= 0 {
+		optionsPanel.SetStageAt(index, boolInt(g.battleShootAllStage(b)))
+	}
+}
+
+func (g *gameShell) battleShootAllStage(b *battleSession) bool {
+	if optionsState.shootAll != nil {
+		return *optionsState.shootAll
+	}
+	return b.queuedShootAll()
+}
+
+func (g *gameShell) stageBattleShootAllOption() {
+	if b := g.battleShootAllOptions(); b != nil {
+		on := g.retailOptionsStage("NSHOOTALL", 2, boolInt(g.battleShootAllStage(b))) != 0
+		optionsState.shootAll = &on
+		g.syncBattleShootAllOption()
+	}
+}
+
+func (g *gameShell) applyBattleShootAllOption() {
+	if b := g.battleShootAllOptions(); b != nil && optionsState.shootAll != nil && *optionsState.shootAll != b.queuedShootAll() {
+		_ = b.enqueueHumanCommand(session.HumanCommand{Kind: session.HumanShootAll})
+	}
 }
 
 // applyRetailOptionsToBattle re-applies every page write whose consumer is the
