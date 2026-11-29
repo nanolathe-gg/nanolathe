@@ -4878,7 +4878,10 @@ The map selection screen offers **More maps** above its minimap, a user-authoriz
 sizes and installed status, downloads a chosen map and its shared features,
 and returns it to the ordinary map selector. Progress, cancellation and
 failure messages belong to this frontend flow, with no network activity in
-battle. Installation preserves the active mod and the live skirmish or
+battle. Search and Type filters keep transfer status and a failed request
+visible. A failure names the requested map and the step that failed, shows
+the reason, and points to the full diagnostic on standard error.
+Installation preserves the active mod and the live skirmish or
 Survival setup. The catalogue shows a small authored minimap before downloading;
 each removable locally downloaded map has an X inside its row in both lists.
 The X confirms removal of that row without changing the map selection, and
