@@ -4523,7 +4523,9 @@ The front-end draft treats a linked camera and Tab edit as one transaction
 for mod locks, Cancel, Restore and per-mod persistence. It records Tab
 changes so a later rules selection keeps them at Apply. In battle the
 transaction also remembers a linked Tab change for Undo after a rules
-change. Modern's camera card retains its independent Tab choice on Restore.
+change. Battle Options respects mod locks on the zoom style and linked Tab
+change. The Controls screen offers the mod's override confirmation. Modern's
+camera card retains its independent Tab choice on Restore.
 Zoom lock and icon style require free camera zoom in the Enhanced renderer.
 Both renderers draw the community megamap identically because it is one
 indexed surface recorded after the world, not a camera factor: it is **not**

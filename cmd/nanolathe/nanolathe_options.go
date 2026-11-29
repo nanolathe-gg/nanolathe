@@ -464,6 +464,25 @@ func nanolatheConfigurationHelp(name string) string {
 	return ""
 }
 
+// Battle Options respects the running mod's locks. The Controls screen owns
+// the existing confirmation flow for overriding them.
+func (g *gameShell) cameraPreferenceLocks() (zoomStyle, overview bool) {
+	mod := g.contentMod()
+	if g.lockOverridden(mod) {
+		return false, false
+	}
+	locks := modLocks(mod)
+	return pathsLocked([]string{"presentation.zoomStyle"}, locks), pathsLocked([]string{"presentation.overview"}, locks)
+}
+
+func (g *gameShell) nanolatheZoomUnavailable(mode gameplay.Mode, p settings.Presentation) string {
+	zoomLocked, overviewLocked := g.cameraPreferenceLocks()
+	if zoomLocked || overviewLocked && p.Renderer != "classic" && separateMegamapSelected(mode, p) {
+		return "Locked by this mod. Override in Controls."
+	}
+	return ""
+}
+
 func (g *gameShell) syncNanolatheAvailability() {
 	if optionsState == nil || optionsState.page != "nanolathe" || optionsPanel == nil {
 		return
@@ -471,6 +490,9 @@ func (g *gameShell) syncNanolatheAvailability() {
 	mode := g.configurationMode()
 	for _, name := range []string{"NFPS", "NSIDEBAR", "NUISCALE", "NZOOM", "NICONS", "NRADARDOTS", "NGLOW", "NWATER", "NLIGHTS", "NFINISH", "NHEAT", "NMARKS"} {
 		reason := configurationUnavailable(nanolatheConfigurationKey(name), mode, g.presentation)
+		if name == "NZOOM" {
+			reason = g.nanolatheZoomUnavailable(mode, g.presentation)
+		}
 		syncConfigurationOption(optionsPanel, name, reason, nanolatheConfigurationHelp(name))
 	}
 }
@@ -536,6 +558,10 @@ func (g *gameShell) activateNanolatheOption(name string) bool {
 		}
 	case "NZOOM":
 		overview, mode := p.Overview, g.configurationMode()
+		if g.nanolatheZoomUnavailable(mode, p) != "" {
+			g.syncNanolatheOptions()
+			return true
+		}
 		count := len(cameraZoomChoices)
 		stage := g.retailOptionsStage(name, count, cameraZoomStage(p.ZoomStyle))
 		for configurationValueUnavailable("zoomstyle", stage, mode, p) != "" {
@@ -631,10 +657,14 @@ func (g *gameShell) setNanolathePreferences(p settings.Presentation) {
 	next := g.presentation
 	next.Renderer, next.FPS, next.ExpandedSidebar = p.Renderer, p.FPS, p.ExpandedSidebar
 	next.SidebarOrders, next.BuildMenuPageSize = p.SidebarOrders, p.BuildMenuPageSize
-	next.ZoomStyle, next.StrategicIconStyle = p.ZoomStyle, p.StrategicIconStyle
+	next.StrategicIconStyle = p.StrategicIconStyle
+	zoomLocked, overviewLocked := g.cameraPreferenceLocks()
+	if !zoomLocked {
+		next.ZoomStyle = p.ZoomStyle
+	}
 	// The zoom selector can leave the megamap; its linked Tab choice
 	// belongs to this page's Undo/Restore transaction too (interface §3.15).
-	if session.BaseModeOf(g.configurationMode()) == gameplay.Community39 || g.retailOptionsActive() && optionsState.zoomOverviewChanged {
+	if !overviewLocked && (session.BaseModeOf(g.configurationMode()) == gameplay.Community39 || g.retailOptionsActive() && optionsState.zoomOverviewChanged) {
 		next.Overview = p.Overview
 	}
 	next.RadarDots, next.UIScale = p.RadarDots, p.UIScale
