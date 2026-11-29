@@ -1286,6 +1286,8 @@ type Frame struct {
 	// MainViewRadarDots is the committed visibility-rule answer for the Modern
 	// main-view contact feature (DESIGN_INTERFACE_HUD_INPUT "Modern radar dots").
 	MainViewRadarDots bool
+	// ShootAll is the committed target-admission gate shown in battle Options.
+	ShootAll bool
 	// Paused is the scheduler state captured at this completed tick-end
 	// publication. A pause transition can take effect synchronously without
 	// another completed tick; UI keeps its own canonical truth for that interval
@@ -1501,6 +1503,7 @@ func (f *Frame) Reset() {
 	f.retainedViewingPlayer = f.ViewingPlayer
 	f.ViewingPlayer = 0
 	f.MainViewRadarDots = false
+	f.ShootAll = false
 	f.retainedVisibility = f.Visibility
 	f.retainedFog = f.Fog
 	f.Visibility.Visible = f.Visibility.Visible[:0]
