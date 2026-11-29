@@ -29,8 +29,8 @@ func TestConfigurationKeepsIndependentHostControls(t *testing.T) {
 					t.Fatalf("%s/%s %s available=%v", mode, renderer, key, got)
 				}
 			}
-			if got := configurationUnavailable("zoomstyle", mode, p) == ""; got != (mode != gameplay.Strict31) {
-				t.Fatalf("%s/%s zoom style available=%v", mode, renderer, got)
+			if reason := configurationUnavailable("zoomstyle", mode, p); reason != "" {
+				t.Fatalf("%s/%s blocked the zoom selector: %s", mode, renderer, reason)
 			}
 			if got := configurationUnavailable("radardots", mode, p) == ""; got != (mode == gameplay.Modern && renderer == "modern") {
 				t.Fatalf("%s/%s radar dots available=%v", mode, renderer, got)
@@ -60,7 +60,7 @@ func TestConfigurationOptionsRejectInactiveWritesAndRecover(t *testing.T) {
 	g, panel, cl := syntheticOptionsPage(t, "nanolathe", nanolatheOptionsPage)
 	g.gameplay, g.presentation.Renderer = gameplay.Strict31, "classic"
 	g.syncNanolatheOptions()
-	for _, name := range []string{"NFPS", "NSIDEBAR", "NZOOM", "NICONS", "NRADARDOTS", "NGLOW", "NWATER", "NLIGHTS", "NFINISH", "NHEAT", "NMARKS"} {
+	for _, name := range []string{"NFPS", "NSIDEBAR", "NICONS", "NRADARDOTS", "NGLOW", "NWATER", "NLIGHTS", "NFINISH", "NHEAT", "NMARKS"} {
 		before, glow := g.presentation, g.display.Glow
 		if panel.Window.Gadgets[panel.Index(name)].GrayedOut&1 == 0 {
 			t.Fatalf("inactive %s is not greyed", name)
@@ -76,7 +76,7 @@ func TestConfigurationOptionsRejectInactiveWritesAndRecover(t *testing.T) {
 	if panel.Window.Gadgets[panel.Index("NZOOM")].GrayedOut != 0 {
 		t.Fatal("Classic lost its usable No zoom control")
 	}
-	for _, want := range []int{settings.ZoomNone, settings.ZoomSmooth} {
+	for _, want := range []int{settings.ZoomNone, settings.ZoomDefault} {
 		clickRowGadget(t, g, panel, cl, "NZOOM", input.MouseButtonLeft)
 		if g.presentation.ZoomStyle != want {
 			t.Fatalf("Classic zoom=%d, want %d; Steps must be skipped", g.presentation.ZoomStyle, want)
@@ -84,7 +84,7 @@ func TestConfigurationOptionsRejectInactiveWritesAndRecover(t *testing.T) {
 	}
 	g.presentation.ZoomStyle = settings.ZoomStepped
 	g.syncNanolatheOptions()
-	if g.presentation.ZoomStyle != settings.ZoomStepped || panel.Window.Gadgets[panel.Index("NZOOM")].Labels[settings.ZoomStepped] != "Zoom: Classic" {
+	if g.presentation.ZoomStyle != settings.ZoomStepped || panel.Window.Gadgets[panel.Index("NZOOM")].Labels[cameraZoomStage(settings.ZoomStepped)] != "Zoom: Classic" {
 		t.Fatal("Classic changed the stored Steps preference or mislabelled its native behavior")
 	}
 	g.presentation.Renderer = "modern"
@@ -109,13 +109,21 @@ func TestConfigurationOptionsFollowCommittedBattleRules(t *testing.T) {
 	g.battle = b
 	optionsState.inBattle = true
 	g.syncNanolatheOptions()
-	if panel.Window.Gadgets[panel.Index("NZOOM")].GrayedOut == 0 {
-		t.Fatal("the shell's Modern selection overrode the battle's Strict controls")
+	icons := panel.Index("NICONS")
+	if panel.Window.Gadgets[icons].GrayedOut == 0 || b.cameraControlStyle() != battleZoomLegacy {
+		t.Fatal("the shell's Modern selection overrode the battle's Strict default camera")
 	}
+	clickRowGadget(t, g, panel, cl, "NZOOM", input.MouseButtonLeft)
+	if g.presentation.ZoomStyle != settings.ZoomSmooth || b.cameraControlStyle() != battleZoomSmooth ||
+		panel.Window.Gadgets[icons].GrayedOut != 0 || sess.Gameplay != gameplay.Strict31 {
+		t.Fatal("the in-battle zoom selector did not enable Strict's free camera")
+	}
+	g.presentation.ZoomStyle = settings.ZoomDefault
+	g.syncNanolatheOptions()
 	sess.SetGameplay(gameplay.Modern)
 	b.serviceBattleOptionsWidgets(panel, cl.Input())
-	if panel.Window.Gadgets[panel.Index("NZOOM")].GrayedOut != 0 {
-		t.Fatal("a committed gameplay change left controls greyed until the page reopened")
+	if panel.Window.Gadgets[icons].GrayedOut != 0 {
+		t.Fatal("a committed rules change left the default camera controls greyed")
 	}
 }
 

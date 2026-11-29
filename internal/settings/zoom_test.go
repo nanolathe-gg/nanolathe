@@ -12,8 +12,8 @@ import (
 // old files adopt their defaults and unsupported integers fall back instead
 // of selecting a style through a low bit (DESIGN_GPU_RENDERER §16, §18).
 func TestZoomAndIconPreferencesLoadAndRoundTrip(t *testing.T) {
-	if p := DefaultPresentation(); p.ZoomStyle != ZoomSmooth || p.StrategicIconStyle != StrategicIconsModern {
-		t.Fatalf("default styles = %d, %d, want smooth and Modern", p.ZoomStyle, p.StrategicIconStyle)
+	if p := DefaultPresentation(); p.ZoomStyle != ZoomDefault || p.StrategicIconStyle != StrategicIconsModern {
+		t.Fatalf("default styles = %d, %d, want default zoom and Modern icons", p.ZoomStyle, p.StrategicIconStyle)
 	}
 	for _, tc := range []struct {
 		name       string
@@ -22,18 +22,18 @@ func TestZoomAndIconPreferencesLoadAndRoundTrip(t *testing.T) {
 		icons      int
 		configPath string
 	}{
-		{"old file", "", ZoomSmooth, StrategicIconsModern, ""},
-		{"old community path", `,"presentation":{"strategicIconConfig":"/icons/iconcfg.ini"}`, ZoomSmooth, StrategicIconsModern, "/icons/iconcfg.ini"},
-		{"smooth Modern", `,"presentation":{"zoomStyle":0,"strategicIconStyle":0}`, ZoomSmooth, StrategicIconsModern, ""},
-		{"smooth community", `,"presentation":{"zoomStyle":0,"strategicIconStyle":1}`, ZoomSmooth, StrategicIconsCommunity, ""},
+		{"old file", "", ZoomDefault, StrategicIconsModern, ""},
+		{"old community path", `,"presentation":{"strategicIconConfig":"/icons/iconcfg.ini"}`, ZoomDefault, StrategicIconsModern, "/icons/iconcfg.ini"},
+		{"old zero", `,"presentation":{"zoomStyle":0,"strategicIconStyle":0}`, ZoomDefault, StrategicIconsModern, ""},
+		{"explicit smooth community", `,"presentation":{"zoomStyle":3,"strategicIconStyle":1}`, ZoomSmooth, StrategicIconsCommunity, ""},
 		{"stepped Modern", `,"presentation":{"zoomStyle":1,"strategicIconStyle":0}`, ZoomStepped, StrategicIconsModern, ""},
 		{"no zoom Modern icons", `,"presentation":{"zoomStyle":2,"strategicIconStyle":0}`, ZoomNone, StrategicIconsModern, ""},
 		{"no zoom community icons", `,"presentation":{"zoomStyle":2,"strategicIconStyle":1}`, ZoomNone, StrategicIconsCommunity, ""},
 		{"stepped community", `,"presentation":{"zoomStyle":1,"strategicIconStyle":1,"strategicIconConfig":"/icons/iconcfg.ini"}`, ZoomStepped, StrategicIconsCommunity, "/icons/iconcfg.ini"},
-		{"negative styles", `,"presentation":{"zoomStyle":-1,"strategicIconStyle":-1}`, ZoomSmooth, StrategicIconsModern, ""},
-		{"unsupported zoom", `,"presentation":{"zoomStyle":3,"strategicIconStyle":1}`, ZoomSmooth, StrategicIconsCommunity, ""},
+		{"negative styles", `,"presentation":{"zoomStyle":-1,"strategicIconStyle":-1}`, ZoomDefault, StrategicIconsModern, ""},
+		{"unsupported zoom", `,"presentation":{"zoomStyle":4,"strategicIconStyle":1}`, ZoomDefault, StrategicIconsCommunity, ""},
 		{"unsupported icons", `,"presentation":{"zoomStyle":1,"strategicIconStyle":3,"strategicIconConfig":"/icons/iconcfg.ini"}`, ZoomStepped, StrategicIconsModern, "/icons/iconcfg.ini"},
-		{"styles past range", `,"presentation":{"zoomStyle":3,"strategicIconStyle":2}`, ZoomSmooth, StrategicIconsModern, ""},
+		{"styles past range", `,"presentation":{"zoomStyle":4,"strategicIconStyle":2}`, ZoomDefault, StrategicIconsModern, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "settings.json")

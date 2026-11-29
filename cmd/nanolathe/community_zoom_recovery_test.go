@@ -39,7 +39,7 @@ func TestEscalationSavedMegamapCanEnableZoomDirectly(t *testing.T) {
 				if !b.megamapMode() || g.gameplay != gameplay.Community39 {
 					t.Fatal("saved settings did not reproduce Community's disabled camera")
 				}
-				s.setCard(configurationCard(t, s, "zoomstyle"), zoom)
+				s.setCard(configurationCard(t, s, "zoomstyle"), cameraZoomStage(zoom))
 				if s.draft.pres.Overview != settings.OverviewZoom || s.draft.pres.ZoomStyle != zoom {
 					t.Fatal("selecting camera zoom did not leave the saved megamap")
 				}
@@ -85,7 +85,7 @@ func TestCommunityZoomSelectionKeepsOverviewLock(t *testing.T) {
 	g, s := settingsRegressionScreen(mod, settings.Defaults())
 	card := configurationCard(t, s, "zoomstyle")
 	before := s.draft.pres
-	s.setCard(card, settings.ZoomSmooth)
+	s.setCard(card, cameraZoomStage(settings.ZoomSmooth))
 	if s.dialog != "override" || s.draft.pres != before || g.presentation != before {
 		t.Fatal("enabling camera zoom bypassed the content's overview lock")
 	}
@@ -97,25 +97,29 @@ func TestCommunityZoomSelectionKeepsOverviewLock(t *testing.T) {
 	if s.draft.pres != before {
 		t.Fatal("restoring the camera card did not restore its overview preference")
 	}
-	s.setCard(card, settings.ZoomNone)
+	s.setCard(card, cameraZoomStage(settings.ZoomNone))
 	if s.draft.pres.Overview != settings.OverviewMegamap || s.draft.pres.ZoomStyle != settings.ZoomNone {
 		t.Fatal("No zoom changed the independently selected megamap")
 	}
 }
 
-func TestCommunityBattleOptionsCanEnableZoomDirectly(t *testing.T) {
-	g, panel, cl := syntheticOptionsPage(t, "nanolathe", nanolatheOptionsPage)
-	g.gameplay = gameplay.Community39
-	g.presentation.Overview = settings.OverviewMegamap
-	entry := g.presentation
-	g.syncNanolatheOptions()
-	clickRowGadget(t, g, panel, cl, "NZOOM", input.MouseButtonLeft)
-	if g.presentation.Overview != settings.OverviewZoom || g.presentation.ZoomStyle != settings.ZoomStepped || g.gameplay != gameplay.Community39 {
-		t.Fatal("the battle's zoom selector could not leave the megamap")
-	}
-	g.setNanolathePreferences(entry)
-	if g.presentation != entry {
-		t.Fatal("Undo did not restore the zoom selector's linked overview choice")
+func TestBattleOptionsCanLeaveSeparateMegamapForCameraZoom(t *testing.T) {
+	for _, mode := range []gameplay.Mode{gameplay.Strict31, gameplay.Community39} {
+		t.Run(string(mode), func(t *testing.T) {
+			g, panel, cl := syntheticOptionsPage(t, "nanolathe", nanolatheOptionsPage)
+			g.gameplay = mode
+			g.presentation.Overview = settings.OverviewMegamap
+			entry := g.presentation
+			g.syncNanolatheOptions()
+			clickRowGadget(t, g, panel, cl, "NZOOM", input.MouseButtonLeft)
+			if g.presentation.Overview != settings.OverviewZoom || g.presentation.ZoomStyle != settings.ZoomSmooth || g.gameplay != mode {
+				t.Fatal("the battle's zoom selector could not leave the megamap")
+			}
+			g.setNanolathePreferences(entry)
+			if g.presentation != entry {
+				t.Fatal("Undo did not restore the zoom selector's linked overview choice")
+			}
+		})
 	}
 }
 
@@ -124,7 +128,7 @@ func TestModernZoomCardRestoreKeepsIndependentTabChoice(t *testing.T) {
 	s.draft.pres.Overview = settings.OverviewMegamap
 	s.draft.pres.ZoomStyle = settings.ZoomNone
 	card := configurationCard(t, s, "zoomstyle")
-	s.setCard(card, settings.ZoomSmooth)
+	s.setCard(card, cameraZoomStage(settings.ZoomSmooth))
 	saved := s.snapshot(g)
 	nlCopyCard(card, &s.draft, &saved)
 	if s.draft.pres.Overview != settings.OverviewMegamap {
@@ -160,7 +164,7 @@ func TestCommunityZoomApplyAfterModeSwitch(t *testing.T) {
 	file.Gameplay = gameplay.Community39
 	file.Presentation.Overview = settings.OverviewMegamap
 	g, s := settingsRegressionScreen(nil, file)
-	s.setCard(configurationCard(t, s, "zoomstyle"), settings.ZoomSmooth)
+	s.setCard(configurationCard(t, s, "zoomstyle"), cameraZoomStage(settings.ZoomSmooth))
 	if !s.touched["tab"] {
 		t.Fatal("the camera selector did not record its explicit Tab edit")
 	}

@@ -1,11 +1,12 @@
 package settings
 
 // Zoom styles are host camera preferences (DESIGN_GPU_RENDERER §16).
-// Smooth is the default, including for files written before this choice.
+// Existing zero values select the default camera for the battle's rules.
 const (
-	ZoomSmooth  = 0
+	ZoomDefault = 0
 	ZoomStepped = 1
 	ZoomNone    = 2
+	ZoomSmooth  = 3
 	// The preferred stop may span the free zoom range. A battle clamps it to
 	// its own full-map floor without changing this persisted preference.
 	ZoomLockMinPercent     = 1
@@ -23,8 +24,8 @@ const (
 // normalizeZoom keeps supported choices and repairs unsupported values to
 // the defaults. These are enumerated preferences, not low-bit switches.
 func (p *Presentation) normalizeZoom() {
-	if p.ZoomStyle != ZoomStepped && p.ZoomStyle != ZoomNone {
-		p.ZoomStyle = ZoomSmooth
+	if p.ZoomStyle < ZoomDefault || p.ZoomStyle > ZoomSmooth {
+		p.ZoomStyle = ZoomDefault
 	}
 	if p.ZoomLockPercent < ZoomLockMinPercent || p.ZoomLockPercent > ZoomLockMaxPercent {
 		p.ZoomLockPercent = ZoomLockDefaultPercent

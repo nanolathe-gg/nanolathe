@@ -342,7 +342,7 @@ func nanolatheOptionsPage(window *gui.Window) error {
 		{"NFPS", "FPS: 30|FPS: 60|FPS: 120", 3},
 		{"NSIDEBAR", "Sidebar: 6|Sidebar: Flow", 2},
 		{"NUISCALE", chromeScaleLabels("UI scale: "), settings.MaxChromeScale + 1},
-		{"NZOOM", "Zoom: Smooth|Zoom: Steps|Zoom: Off", 3},
+		{"NZOOM", "Zoom: Default|Zoom: Smooth|Zoom: Steps|Zoom: Off", uint8(len(cameraZoomChoices))},
 		{"NICONS", "Icons: Modern|Icons: Comm 3.9", 2},
 		{"NRADARDOTS", "No dots|Visible dots|Attackable dots", 3},
 	} {
@@ -453,7 +453,7 @@ func nanolatheConfigurationKey(name string) string {
 func nanolatheConfigurationHelp(name string) string {
 	switch name {
 	case "NZOOM":
-		return "Camera zoom: continuous, stepped, or off at 1x. Classic offers native 1x/2x or Off. Free zoom requires the Enhanced renderer. Selecting camera zoom in Community also selects Tab: Options."
+		return "Default uses legacy presets in Strict 3.1 and Smooth in other rules. Smooth and Steps require Enhanced and switch a separate megamap to Tab: Options. Off fixes camera zoom at 1x."
 	case "NICONS":
 		return "Modern strategic icons: generated symbols or the running content's Community 3.9 art. Missing art keeps generated symbols."
 	case "NUISCALE":
@@ -480,14 +480,13 @@ func (g *gameShell) syncNanolatheZoomStage() {
 	if index < 0 {
 		return
 	}
-	labels := []string{"Zoom: Smooth", "Zoom: Steps", "Zoom: Off"}
+	labels := []string{"Zoom: Default", "Zoom: Smooth", "Zoom: Steps", "Zoom: Off"}
 	if g.presentation.Renderer == "classic" {
-		// Keep a saved Steps preference intact, but describe the native
-		// behavior both non-Off values select with this renderer.
-		labels[0], labels[1] = "Zoom: Classic", "Zoom: Classic"
+		// Keep the saved Enhanced choice but describe the native behavior.
+		labels[0], labels[1], labels[2] = "Zoom: Classic", "Zoom: Classic", "Zoom: Classic"
 	}
 	optionsPanel.Window.Gadgets[index].Labels = labels
-	optionsPanel.SetStageAt(index, g.presentation.ZoomStyle)
+	optionsPanel.SetStageAt(index, cameraZoomStage(g.presentation.ZoomStyle))
 }
 
 func (g *gameShell) syncNanolatheFPSStage() {
@@ -536,12 +535,13 @@ func (g *gameShell) activateNanolatheOption(name string) bool {
 			p.BuildMenuPageSize, p.SidebarOrders = 0, 1
 		}
 	case "NZOOM":
-		overview := p.Overview
-		p.ZoomStyle = g.retailOptionsStage(name, 3, p.ZoomStyle)
-		if configurationValueUnavailable("zoomstyle", p.ZoomStyle, g.configurationMode(), p) != "" {
-			p.ZoomStyle = (p.ZoomStyle + 1) % 3
+		overview, mode := p.Overview, g.configurationMode()
+		count := len(cameraZoomChoices)
+		stage := g.retailOptionsStage(name, count, cameraZoomStage(p.ZoomStyle))
+		for configurationValueUnavailable("zoomstyle", stage, mode, p) != "" {
+			stage = (stage + 1) % count
 		}
-		selectCameraZoom(&p, g.configurationMode(), p.ZoomStyle)
+		selectCameraZoom(&p, mode, cameraZoomChoices[stage])
 		if p.Overview != overview && optionsState != nil {
 			optionsState.zoomOverviewChanged = true
 		}
@@ -632,7 +632,7 @@ func (g *gameShell) setNanolathePreferences(p settings.Presentation) {
 	next.Renderer, next.FPS, next.ExpandedSidebar = p.Renderer, p.FPS, p.ExpandedSidebar
 	next.SidebarOrders, next.BuildMenuPageSize = p.SidebarOrders, p.BuildMenuPageSize
 	next.ZoomStyle, next.StrategicIconStyle = p.ZoomStyle, p.StrategicIconStyle
-	// Community's zoom selector can leave the megamap; its linked Tab choice
+	// The zoom selector can leave the megamap; its linked Tab choice
 	// belongs to this page's Undo/Restore transaction too (interface §3.15).
 	if session.BaseModeOf(g.configurationMode()) == gameplay.Community39 || g.retailOptionsActive() && optionsState.zoomOverviewChanged {
 		next.Overview = p.Overview
