@@ -231,6 +231,7 @@ func (s *Session) publishFrame(tick uint32, paused bool) {
 	publication.beginUnitIdentities()
 	defer publication.finishUnitIdentities()
 	published.Paused = s.Clock != nil && s.Clock.Paused
+	published.ShootAll = s.Combat.ShootAllEnabled()
 	// The §6 slide strip's two non-tick readouts. Both are scheduling/lobby
 	// scalars the composer may not read live [07 §6][07 R-HUD-04 §4][I6].
 	published.Strip = frame.StripReadout{UnitLimit: sessionUnitLimit(s)}

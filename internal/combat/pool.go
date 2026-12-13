@@ -472,6 +472,9 @@ func (s *Service) ToggleShootAll() bool {
 	return s.shootAll
 }
 
+// ShootAllEnabled is the current target-admission gate for frame publication.
+func (s *Service) ShootAllEnabled() bool { return s != nil && s.shootAll }
+
 // weaponLookupFor returns the catalog's per-identifier weapon lookup
 // [02 "Weapon record"], bound once per catalog.
 //

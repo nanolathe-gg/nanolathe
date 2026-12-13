@@ -32,6 +32,10 @@ func (g *gameShell) setBuilderOptions(options settings.BuilderOptions) {
 }
 
 func builderOptionsPage(window *gui.Window) error {
+	return buildBattleOrdersOptionsPage(window, false)
+}
+
+func buildBattleOrdersOptionsPage(window *gui.Window, shootAll bool) error {
 	index := window.GadgetIndex("SHADING")
 	if index < 0 {
 		return fmt.Errorf("missing SHADING control template")
@@ -101,6 +105,24 @@ func builderOptionsPage(window *gui.Window) error {
 		kept = append(kept, control)
 		y += pitch
 	}
+	if shootAll {
+		control := button
+		control.Name, control.SourceName, control.Text, control.Stages = "NSHOOTALL", "NSHOOTALL", "ShootAll: Off|ShootAll: On", 2
+		control.Help = "Attack non-combat enemy buildings automatically. Choose OK to apply to this battle."
+		control.Rect.Y = y
+		kept = append(kept, control)
+		// The extra battle-only row uses the gap before the two footer buttons.
+		nextY := y + pitch
+		for _, name := range []string{"RESTORE", "UNDO"} {
+			for i := range kept {
+				if kept[i].Name == name {
+					kept[i].Rect.Y = max(kept[i].Rect.Y, nextY)
+					nextY = kept[i].Rect.Y + kept[i].Rect.H + 1
+					break
+				}
+			}
+		}
+	}
 	window.Gadgets = kept
 	return nil
 }
@@ -124,6 +146,7 @@ func (g *gameShell) syncBuilderOptions() {
 		}
 	}
 	g.syncBuilderAvailability()
+	g.syncBattleShootAllOption()
 }
 
 func (g *gameShell) builderOptionUnavailable(name string) string {

@@ -155,6 +155,9 @@ const retailMusicCategoryCount = 100
 // entry snapshot `CANCEL` and `UNDO` restore, and the knob position of every
 // kind-4 slider on the open page [07 R-FE-01 §6].
 type retailOptionsState struct {
+	// shootAll is a staged battle-local edit, committed only on OK.
+	shootAll *bool
+
 	page              string // "" for the root with no page merged
 	musicPageDeparted bool   // The merged host panel may reach more than one close site.
 	snapshot          retailOptionsSnapshot
@@ -807,6 +810,9 @@ func (g *gameShell) openRetailOptionsPage(page string) {
 		buildPage := nanolatheOptionsPage
 		if page == "builders" {
 			buildPage = builderOptionsPage
+			if g.battleShootAllOptions() != nil {
+				buildPage = func(window *gui.Window) error { return buildBattleOrdersOptionsPage(window, true) }
+			}
 		}
 		if page == "communityhud" {
 			buildPage = communityHUDOptionsPage
@@ -1455,6 +1461,10 @@ func (g *gameShell) restoreRetailOptionsDefaults() {
 		g.setBuilderOptions(settings.DefaultBuilderOptionsForMode(g.configurationMode()))
 		g.setSelectionPreferences(settings.DefaultPresentation())
 		g.setSwitchAlt(settings.DefaultSwitchAlt != 0)
+		if g.battleShootAllOptions() != nil {
+			off := false
+			optionsState.shootAll = &off
+		}
 	case "nanolathe":
 		// The page also owns the glow bit, which lives in the display block
 		// (DESIGN_GPU_RENDERER §19.4, §30).
@@ -1531,6 +1541,7 @@ func (g *gameShell) undoRetailOptionsPage() {
 		g.setBuilderOptions(s.builderOptions)
 		g.setSelectionPreferences(s.presentation)
 		g.setSwitchAlt(s.switchAlt)
+		optionsState.shootAll = nil
 	case "nanolathe":
 		g.setNanolathePreferences(s.presentation)
 		g.setGameplay(s.gameplay)
@@ -1677,6 +1688,9 @@ func (g *gameShell) activateRetailOptionsGadget(name string) bool {
 		return g.activateCommunityHUDOption(name)
 	case "BGHOLD", "BGMAN", "BGROAM", "BPHOLD", "BPMAN", "BPROAM", "NCYCLE", "NDOUBLE", "NHUNDRED", "NSWITCHALT", "NOVERVIEW":
 		return g.activateBuilderOption(name)
+	case "NSHOOTALL":
+		g.stageBattleShootAllOption()
+		return true
 	case "NGAMEPLAY", "NRENDER", "NFPS", "NGLOW", "NWATER", "NLIGHTS", "NFINISH", "NHEAT", "NMARKS", "NSIDEBAR", "NUISCALE", "NZOOM", "NICONS", "NRADARDOTS":
 		return g.activateNanolatheOption(name)
 	case "NPREVIEW", "NROVERLAY", "NORDERDRAG", "NTEAMNANO", "NMEXSNAP", "NWRECKSNAP", "NSNAPMOD":
@@ -1688,6 +1702,7 @@ func (g *gameShell) activateRetailOptionsGadget(name string) bool {
 	case "PREV":
 		// Music departure has already run; close the root and persist its
 		// preferences [07 R-FE-01 §6][07 R-FE-01 §11].
+		g.applyBattleShootAllOption()
 		g.closeRetailOptionsScreen()
 		g.commitWindowSize()
 		g.saveSettings()

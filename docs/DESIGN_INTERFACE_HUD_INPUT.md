@@ -3679,6 +3679,14 @@ starts with it clear.
 check-2 admission and its draw consequence, the schema and context gate,
 and the replay round trip.
 
+In a live single-player battle, the Orders page of Options exposes the same
+command as a ShootAll switch under every gameplay ruleset. The initial stage
+reads the committed battle gate and accounts for commands already queued.
+OK sends the existing toggle if needed to reach the selected state. Cancel
+and Undo discard the edit, and Restore stages Off. The setting applies at
+the next input boundary and is scoped to the current battle. The control is
+absent in multiplayer and during replay playback.
+
 ### 3.10 Modern resource double-click construction
 
 **Established implementation policy (user-requested departure, not retail
