@@ -1,6 +1,8 @@
 package main
 
 import (
+	"slices"
+
 	"github.com/nanolathe-gg/nanolathe/internal/community"
 	"github.com/nanolathe-gg/nanolathe/internal/gameplay"
 	"github.com/nanolathe-gg/nanolathe/internal/session"
@@ -11,27 +13,21 @@ import (
 // configurationUnavailable describes an existing consumer's boundary, without
 // changing the preference or selecting any gameplay rule. Both configuration
 // surfaces use the same answers (DESIGN_INTERFACE_HUD_INPUT §§3.3, 3.15, 3.17
-// and "Modern radar dots"). A registered set keeps its base's camera policy.
+// and "Modern radar dots").
 func configurationUnavailable(key string, mode gameplay.Mode, p settings.Presentation) string {
 	base := session.BaseModeOf(mode)
 	enhanced := p.Renderer != "classic"
 	switch key {
-	case "zoomstyle", "zoomlock", "iconstyle":
-		if base == gameplay.Strict31 {
-			return "Strict 3.1 keeps legacy camera controls."
+	case "zoomlock", "iconstyle":
+		if !enhanced {
+			return "Requires the Enhanced renderer."
 		}
-		if key != "zoomstyle" && base == gameplay.Community39 && p.Overview == settings.OverviewMegamap {
+		style := cameraStyleFor(mode, p)
+		if style == battleZoomLegacy && !separateMegamapSelected(mode, p) {
+			return "Select Continuous or Steps."
+		}
+		if !style.modern() || style.disabled() {
 			return "Enable camera zoom first."
-		}
-		// Classic still honors No zoom; Smooth and Steps both retain its
-		// native F9 scale cycle. Only the other two rows require free zoom.
-		if key != "zoomstyle" {
-			if !enhanced {
-				return "Requires the Enhanced renderer."
-			}
-			if p.ZoomStyle == settings.ZoomNone {
-				return "Enable camera zoom first."
-			}
 		}
 	case "tab":
 		if base == gameplay.Modern {
@@ -63,25 +59,31 @@ func configurationUnavailable(key string, mode gameplay.Mode, p settings.Present
 	return ""
 }
 
-// Selecting camera zoom explicitly leaves Community's separate megamap. Keep
-// the selector usable even when an inherited overview preference disables its
-// current consumer (DESIGN_INTERFACE_HUD_INPUT §3.15, issue #99).
+// The selectors show the choices in input order, independent of their
+// persisted values (which keep old settings readable).
+var cameraZoomChoices = [...]int{settings.ZoomDefault, settings.ZoomSmooth, settings.ZoomStepped, settings.ZoomNone}
+
+func cameraZoomStage(style int) int {
+	return max(0, slices.Index(cameraZoomChoices[:], style))
+}
+
+// Selecting free zoom explicitly leaves the separate megamap. Keep the
+// selector usable while the megamap is active (interface §3.15, issue #99).
 func selectCameraZoom(p *settings.Presentation, mode gameplay.Mode, style int) {
 	p.ZoomStyle = style
-	if session.BaseModeOf(mode) == gameplay.Community39 && style != settings.ZoomNone {
+	if separateMegamapSelected(mode, *p) && (style == settings.ZoomSmooth || style == settings.ZoomStepped) {
 		p.Overview = settings.OverviewZoom
 	}
 }
 
 // configurationValueUnavailable handles choices which share an otherwise
-// usable row. Classic's Steps value has no consumer distinct from its ordinary
-// 1x/2x scale cycle; No zoom remains usable (interface design §3.8).
+// usable row. Classic retains native 1x/2x or Off (interface design §3.8).
 func configurationValueUnavailable(key string, value int, mode gameplay.Mode, p settings.Presentation) string {
 	if reason := configurationUnavailable(key, mode, p); reason != "" {
 		return reason
 	}
-	if key == "zoomstyle" && value == settings.ZoomStepped && p.Renderer == "classic" {
-		return "Stepped free zoom requires the Enhanced renderer."
+	if key == "zoomstyle" && p.Renderer == "classic" && (value == cameraZoomStage(settings.ZoomSmooth) || value == cameraZoomStage(settings.ZoomStepped)) {
+		return "Free zoom requires the Enhanced renderer."
 	}
 	return ""
 }

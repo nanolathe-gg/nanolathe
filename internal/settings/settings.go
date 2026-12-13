@@ -764,8 +764,8 @@ type Presentation struct {
 
 	Renderer string `json:"renderer"`
 	FPS      int    `json:"fps"`
-	// ZoomStyle selects continuous, stepped or disabled camera input (DESIGN_GPU_RENDERER
-	// §16), independently of gameplay selection.
+	// ZoomStyle selects the default camera, continuous zoom, steps or no zoom
+	// (DESIGN_GPU_RENDERER §16). Explicit choices are host preferences.
 	ZoomStyle int `json:"zoomStyle"`
 	// ZoomLockPercent is the preferred sticky factor for Modern camera input.
 	// One percent steps avoid storing a floating-point preference (§16.6).
@@ -913,7 +913,7 @@ type Presentation struct {
 func DefaultPresentation() Presentation {
 	return Presentation{
 		Renderer: "modern", FPS: 60, ExpandedSidebar: 1, SidebarOrders: 1, BuildMenuPageSize: -1, GroupNumbers: 1, Arrival: 1, PlacementWeaponRanges: 1, ShowRanges: -1,
-		ZoomStyle: ZoomSmooth, ZoomLockPercent: ZoomLockDefaultPercent, StrategicIconStyle: StrategicIconsModern,
+		ZoomStyle: ZoomDefault, ZoomLockPercent: ZoomLockDefaultPercent, StrategicIconStyle: StrategicIconsModern,
 		RadarDots:     RadarDotsVisible,
 		MexSnapRadius: -1, WreckSnapRadius: -1, BuildRotateKey: "/", ClickSnapOverrideKey: "alt", BuildRotationOverlay: 1, BuildDrag: 1,
 		WaterSurface: DefaultEffectSwitch, WaterMotion: DefaultEffectSwitch, WaterFoam: DefaultEffectSwitch, HovercraftLandWash: DefaultEffectSwitch, WaterReflections: DefaultEffectSwitch,

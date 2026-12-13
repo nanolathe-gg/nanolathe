@@ -1008,15 +1008,17 @@ func (s *nlScreen) controlCards() []nlCard {
 			scene: func(*nlDraft, int) string { return "controls" },
 		}
 	}
-	zoomStyle := half("zoomstyle", "Camera zoom", []string{"armfav", "armrad"}, []string{"Continuous", "Steps", "No zoom"}, []string{"Continuous with Zoom lock", "Detail, lock, tactical, map", "Fixed at 1x"},
+	zoomStyle := half("zoomstyle", "Camera zoom", []string{"armfav", "armrad"}, []string{"Default", "Continuous", "Steps", "No zoom"},
+		[]string{"", "Continuous with Zoom lock", "Detail, lock, tactical, map", "Fixed at 1x"},
 		func(p *settings.Presentation) *int { return &p.ZoomStyle },
-		"Continuous pinch and wheel zoom pauses at Zoom lock; Steps includes that stop alongside 2x, 0.25x and the whole map. No zoom fixes the view at 1x. Selecting Continuous or Steps in Community also selects Tab: Options. F9 shows the whole map and returns with zoom enabled. F2 opens Options. Free zoom requires the Modern renderer.")
-	zoomStyle.set = func(d *nlDraft, v int) { selectCameraZoom(&d.pres, d.gameplay, v) }
+		"Default uses legacy presets in Strict 3.1 and Continuous in other rules. Continuous and Steps require the Enhanced renderer. Selecting either leaves the separate megamap. No zoom fixes the view at 1x.")
+	zoomStyle.get = func(d *nlDraft) int { return cameraZoomStage(d.pres.ZoomStyle) }
+	zoomStyle.set = func(d *nlDraft, v int) { selectCameraZoom(&d.pres, d.gameplay, cameraZoomChoices[v]) }
 	// Both preferences form one edit, including reselecting the stored zoom
 	// style while the megamap is active, source locks, Cancel and Restore.
 	zoomStyle.copy = func(to, from *nlDraft) {
 		to.pres.ZoomStyle = from.pres.ZoomStyle
-		if session.BaseModeOf(to.gameplay) == gameplay.Community39 {
+		if session.BaseModeOf(to.gameplay) != gameplay.Modern {
 			to.pres.Overview = from.pres.Overview
 		}
 	}
@@ -1085,14 +1087,14 @@ func (s *nlScreen) controlCards() []nlCard {
 			"With a commander or construction unit selected, hold the middle mouse button, flick toward a category and on out to a structure, then release to pick it for placement. A quick tap keeps the menu open for clicking. While it is on, middle-drag camera pan gives way only when a builder is selected."),
 		half("tab", "Tab key", []string{"armrad", "armmark"}, []string{"Options", "Overview"}, []string{"Opens the battle menu", "Shows the whole map"},
 			func(p *settings.Presentation) *int { return &p.Overview },
-			"Tab opens Options or the overview: whole-map zoom and back in Modern, the megamap in Strict 3.1 and Community 3.9. Community enables camera zoom with Options selected. Modern with No zoom or the Classic renderer keeps Options. F2 opens Options."),
+			"Tab opens Options or the overview: whole-map zoom and back in Modern, the megamap in Strict 3.1 and Community 3.9. Select Options to use the battle camera in Strict 3.1 and Community 3.9. Modern with No zoom or the Classic renderer keeps Options. F2 opens Options."),
 		zoomStyle,
 		{
 			key: "zoomlock", label: "Zoom lock", pics: []string{"armfav", "armrad"}, kind: nlStepper, steps: zoomLockSteps,
 			get: func(d *nlDraft) int { return d.pres.ZoomLockPercent - settings.ZoomLockMinPercent },
 			set: func(d *nlDraft, v int) { d.pres.ZoomLockPercent = v + settings.ZoomLockMinPercent },
 			desc: func(*nlDraft, int) string {
-				return "The preferred stop for pinch and wheel camera zoom, in 1% increments. Smooth pauses there; Steps includes it as a stop. A battle clamps it to the whole-map floor through 2x. Reset returns to 1.00x. Strict 3.1 and the Community megamap keep their own controls. Requires the Modern renderer."
+				return "The preferred stop for pinch and wheel camera zoom, in 1% increments. Smooth pauses there; Steps includes it as a stop. A battle clamps it to the whole-map floor through 2x. Reset returns to 1.00x. Legacy presets and the megamap keep their own zoom controls. Requires the Enhanced renderer."
 			},
 			scene: func(*nlDraft, int) string { return "controls" },
 		},

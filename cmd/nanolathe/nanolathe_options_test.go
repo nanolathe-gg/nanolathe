@@ -83,7 +83,7 @@ func TestNanolatheOptionsPreviewCancelAndPersistence(t *testing.T) {
 	if optionsPanel.Index("NNANO") >= 0 {
 		t.Fatal("legacy nano control remains on Nanolathe page")
 	}
-	if optionsPanel.StageAt(optionsPanel.Index("NZOOM")) != settings.ZoomSmooth || optionsPanel.StageAt(optionsPanel.Index("NICONS")) != settings.StrategicIconsModern {
+	if optionsPanel.StageAt(optionsPanel.Index("NZOOM")) != cameraZoomStage(settings.ZoomDefault) || optionsPanel.StageAt(optionsPanel.Index("NICONS")) != settings.StrategicIconsModern {
 		t.Fatal("camera controls do not show their defaults")
 	}
 	if dot := optionsPanel.Window.Gadgets[optionsPanel.Index("NRADARDOTS")]; dot.Stages != 3 || optionsPanel.StageAt(optionsPanel.Index("NRADARDOTS")) != settings.RadarDotsVisible || !strings.Contains(dot.Help, "Modern gameplay") || !strings.Contains(dot.Help, "Enhanced renderer") {
@@ -118,7 +118,7 @@ func TestNanolatheOptionsPreviewCancelAndPersistence(t *testing.T) {
 		t.Fatalf("preview %v %d", mode, fps)
 	}
 	before := g.presentation
-	for _, name := range append([]string{"NSIDEBAR", "NZOOM", "NICONS", "NRADARDOTS"}, effectGadgets...) {
+	for _, name := range append([]string{"NSIDEBAR", "NICONS", "NRADARDOTS"}, effectGadgets...) {
 		g.activateRetailOptionsGadget(name)
 	}
 	if g.presentation != before || g.display.Glow != settings.DefaultGlow {
@@ -135,6 +135,7 @@ func TestNanolatheOptionsPreviewCancelAndPersistence(t *testing.T) {
 		g.activateRetailOptionsGadget(name)
 	}
 	g.activateRetailOptionsGadget("NSIDEBAR")
+	g.activateRetailOptionsGadget("NZOOM")
 	g.activateRetailOptionsGadget("NZOOM")
 	g.activateRetailOptionsGadget("NICONS")
 	g.activateRetailOptionsGadget("NRADARDOTS")
@@ -174,6 +175,7 @@ func TestNanolatheOptionsPreviewCancelAndPersistence(t *testing.T) {
 	g.activateRetailOptionsGadget("NGLOW")
 	g.activateRetailOptionsGadget("NSIDEBAR")
 	g.activateRetailOptionsGadget("NZOOM")
+	g.activateRetailOptionsGadget("NZOOM")
 	g.activateRetailOptionsGadget("NICONS")
 	g.activateRetailOptionsGadget("NRADARDOTS")
 	g.activateRetailOptionsGadget("NRADARDOTS")
@@ -210,7 +212,7 @@ func TestNanolatheOptionsPreviewCancelAndPersistence(t *testing.T) {
 	}
 	openOptions()
 	g.activateRetailOptionsGadget("NANOLATHE")
-	if optionsPanel.StageAt(optionsPanel.Index("NZOOM")) != settings.ZoomStepped || optionsPanel.StageAt(optionsPanel.Index("NICONS")) != settings.StrategicIconsCommunity {
+	if optionsPanel.StageAt(optionsPanel.Index("NZOOM")) != cameraZoomStage(settings.ZoomStepped) || optionsPanel.StageAt(optionsPanel.Index("NICONS")) != settings.StrategicIconsCommunity {
 		t.Fatal("camera controls do not show the persisted choices")
 	}
 	if optionsPanel.StageAt(optionsPanel.Index("NRADARDOTS")) != settings.RadarDotsNone {
@@ -340,6 +342,10 @@ func TestBattleNanolatheOptionsPointerAndLayout(t *testing.T) {
 		}
 	}
 	click("NZOOM")
+	if g.presentation.ZoomStyle != settings.ZoomSmooth || b.cameraControlStyle() != battleZoomSmooth {
+		t.Fatal("pointer did not select continuous zoom")
+	}
+	click("NZOOM")
 	if g.presentation.ZoomStyle != settings.ZoomStepped || b.cameraControlStyle() != battleZoomStepped || g.presentation.StrategicIconStyle != settings.StrategicIconsModern {
 		t.Fatal("pointer did not select stepped zoom independently")
 	}
@@ -352,8 +358,8 @@ func TestBattleNanolatheOptionsPointerAndLayout(t *testing.T) {
 		t.Fatal("pointer did not select No zoom independently")
 	}
 	click("NZOOM")
-	if g.presentation.ZoomStyle != settings.ZoomSmooth || b.cameraControlStyle() != battleZoomSmooth {
-		t.Fatal("pointer did not cycle back to continuous zoom")
+	if g.presentation.ZoomStyle != settings.ZoomDefault || b.cameraControlStyle() != battleZoomSmooth {
+		t.Fatal("pointer did not cycle back to the default zoom")
 	}
 	for _, name := range effectGadgets {
 		click(name)
@@ -394,7 +400,7 @@ func TestNanolatheCameraPreferencesRestoreOnlyTheirPage(t *testing.T) {
 	g := &gameShell{presentation: entry}
 	g.setNanolathePreferences(settings.DefaultPresentation())
 	want := entry
-	want.ZoomStyle, want.StrategicIconStyle = settings.ZoomSmooth, settings.StrategicIconsModern
+	want.ZoomStyle, want.StrategicIconStyle = settings.ZoomDefault, settings.StrategicIconsModern
 	want.RadarDots = settings.RadarDotsVisible
 	if g.presentation != want {
 		t.Fatalf("restore changed preferences outside the page: %+v", g.presentation)

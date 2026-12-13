@@ -14,7 +14,7 @@ import (
 
 func TestBattleCameraModeBoundary(t *testing.T) {
 	for _, mode := range []gameplay.Mode{gameplay.Modern, gameplay.Community39, gameplay.Strict31} {
-		for _, zoom := range []int{settings.ZoomSmooth, settings.ZoomStepped, settings.ZoomNone} {
+		for _, zoom := range []int{settings.ZoomDefault, settings.ZoomSmooth, settings.ZoomStepped, settings.ZoomNone} {
 			for _, overview := range []int{settings.OverviewZoom, settings.OverviewMegamap} {
 				b := zoomTestBattle()
 				b.sess = &session.Session{Gameplay: mode}
@@ -22,17 +22,17 @@ func TestBattleCameraModeBoundary(t *testing.T) {
 				p.ZoomStyle, p.Overview = zoom, overview
 				b.hostPresentation = &p
 				b.syncCameraControls()
-				want := battleZoomLegacy
-				mega := overview == settings.OverviewMegamap
-				if mode == gameplay.Community39 && mega {
-					want, mega = battleZoomDisabled, true
-				} else if mode == gameplay.Modern || mode == gameplay.Community39 {
-					want, mega = battleZoomSmooth, false
-					if zoom == settings.ZoomStepped {
-						want = battleZoomStepped
-					} else if zoom == settings.ZoomNone {
-						want = battleZoomNone
-					}
+				mega := overview == settings.OverviewMegamap && mode != gameplay.Modern
+				want := battleZoomSmooth
+				switch {
+				case mode == gameplay.Strict31 && zoom == settings.ZoomDefault:
+					want = battleZoomLegacy
+				case mega:
+					want = battleZoomDisabled
+				case zoom == settings.ZoomStepped:
+					want = battleZoomStepped
+				case zoom == settings.ZoomNone:
+					want = battleZoomNone
 				}
 				if b.cameraControlStyle() != want || b.megamapMode() != mega || b.cam.ViewportZoomFloor == want.modern() {
 					t.Fatalf("mode=%s zoom=%d overview=%d: style=%d megamap=%v viewport floor=%v", mode, zoom, overview, b.cameraControlStyle(), b.megamapMode(), b.cam.ViewportZoomFloor)
@@ -105,29 +105,44 @@ func TestCommunityMegamapDisablesCameraZoom(t *testing.T) {
 	}
 }
 
-func TestCommunityCameraPinchAndF9Return(t *testing.T) {
-	for _, style := range []int{settings.ZoomSmooth, settings.ZoomStepped} {
-		b := zoomTestBattle()
-		b.sess = &session.Session{Gameplay: gameplay.Community39}
-		p := settings.DefaultPresentation()
-		p.ZoomStyle = style
-		b.hostPresentation = &p
-		b.syncCameraControls()
-		b.applyTrackpadGestures(&input.MouseState{Pinches: []input.PinchEvent{{Began: true, Delta: .4, Ended: true}}}, true, 400, 250)
-		for range 100 {
-			b.zoom.Step(b.cam)
-		}
-		view, factor := b.cam.PresentationView(), b.cam.EffectiveZoom()
-		if factor <= camera.ZoomUnit {
-			t.Fatalf("style=%d: Community pinch did not magnify the camera", style)
-		}
-		b.toggleViewScale(true)
-		if b.cam.EffectiveZoom() != b.cam.MinZoom() || b.megamapShown() {
-			t.Fatalf("style=%d: F9 did not use the camera overview", style)
-		}
-		b.toggleViewScale(true)
-		if b.cam.EffectiveZoom() != factor || b.cam.PresentationView() != view || b.sess.Gameplay != gameplay.Community39 {
-			t.Fatalf("style=%d: F9 did not restore the Community combat view", style)
+func TestExplicitCameraZoomIgnoresBattleRules(t *testing.T) {
+	for _, mode := range []gameplay.Mode{gameplay.Strict31, gameplay.Community39, gameplay.Modern} {
+		for _, style := range []int{settings.ZoomSmooth, settings.ZoomStepped} {
+			b := zoomTestBattle()
+			b.sess = &session.Session{Gameplay: mode}
+			p := settings.DefaultPresentation()
+			p.ZoomStyle, p.ZoomLockPercent = style, 120
+			b.hostPresentation = &p
+			applyEntryZoom(Options{Renderer: "modern", Zoom: camera.ZoomUnit / 2}, b)
+			if b.cam.EffectiveZoom() != camera.ZoomUnit/2 || b.zoomLock() != 1229 {
+				t.Fatalf("%s style=%d: entry framing or the preferred zoom lock was ignored", mode, style)
+			}
+			b.cam.SetZoomAbout(400, 250, b.zoomLock())
+			want := camera.ZoomMax
+			if style == settings.ZoomSmooth {
+				want = b.zoomLock() * 5 / 4
+			}
+			b.wheelZoom(400, 250, 1)
+			if got := b.zoom.Target(b.cam); got != want {
+				t.Fatalf("%s style=%d: wheel zoom target = %d, want %d", mode, style, got, want)
+			}
+			b.zoom.Reset()
+			b.applyTrackpadGestures(&input.MouseState{Pinches: []input.PinchEvent{{Began: true, Delta: .2, Ended: true}}}, true, 400, 250)
+			for range 100 {
+				b.zoom.Step(b.cam)
+			}
+			view, factor := b.cam.PresentationView(), b.cam.EffectiveZoom()
+			if factor <= b.zoomLock() {
+				t.Fatalf("%s style=%d: pinch did not magnify the camera", mode, style)
+			}
+			b.toggleViewScale(true)
+			if b.cam.EffectiveZoom() != b.cam.MinZoom() || b.megamapShown() {
+				t.Fatalf("%s style=%d: F9 did not use the camera overview", mode, style)
+			}
+			b.toggleViewScale(true)
+			if b.cam.EffectiveZoom() != factor || b.cam.PresentationView() != view || b.sess.Gameplay != mode {
+				t.Fatalf("%s style=%d: F9 did not restore the combat view", mode, style)
+			}
 		}
 	}
 }
@@ -324,8 +339,12 @@ func TestZoomAndIconControlsEditIndependentPreferences(t *testing.T) {
 	found := 0
 	for _, c := range s.controlRows() {
 		if c.key == "zoomstyle" || c.key == "iconstyle" {
-			c.set(&d, 1)
-			if c.get(&d) != 1 {
+			stage := 1
+			if c.key == "zoomstyle" {
+				stage = cameraZoomStage(settings.ZoomStepped)
+			}
+			c.set(&d, stage)
+			if c.get(&d) != stage {
 				t.Fatalf("%s did not retain its choice", c.key)
 			}
 			found++

@@ -3727,24 +3727,31 @@ camera samples. The entire live camera is restored after recording.
 
 ### 16.6 Pinch, wheel and ease — contract Z5
 
-**Nanolathe Modern policy (user-authorized 2026-09-30).** Modern replaces the
-community megamap with this camera overview. `presentation.zoomStyle` selects
-`0` (Continuous/Smooth, default), `1` (Steps), or `2` (No zoom) for pinch and
-wheel together. No zoom returns to fixed native 1×, cancels active zoom and
-disables pinch, wheel, F9 and whole-map Tab zoom; ordinary panning remains,
-and Tab keeps its Options binding. It does not enable the community megamap
-or change the independently stored icon style. Community 3.9 honors the same
-camera preferences when `presentation.overview = 0` (Tab: Options, default).
-Selecting `1` (Overview) instead uses its separate megamap and disables camera
-zoom (DESIGN_INTERFACE_HUD_INPUT §3.15). This preserves ProTA's authored
-megamap recommendation without treating another content set's Community
-gameplay requirement as a zoom restriction. The player can change the overview
-through Controls → Mouse or Options → Orders without changing gameplay.
-Strict 3.1 retains the earlier three presets, fixed 500 ms wheel cooldown and
-0.30 ease; its overview preference
-still selects the optional megamap. Registered rule sets inherit their base
-layer's host policy through the existing registry. This is presentation only:
-no new gameplay seam, RNG draws, resources, orders or save state [I6].
+**Host camera preferences.** `presentation.zoomStyle` selects the camera
+controls in Controls → Mouse or in battle Options → Nanolathe:
+
+| Value | Choice | Enhanced camera input |
+|---|---|---|
+| 0 | Default | Strict 3.1 uses legacy presets. Community 3.9 and Modern use Smooth |
+| 1 | Steps | Stepped pinch and wheel |
+| 2 | No zoom | Fixed native 1×, with panning |
+| 3 | Continuous (Smooth in battle) | Continuous pinch and wheel |
+
+Default preserves the camera behavior of existing zero or omitted settings.
+The legacy controls keep their three presets, fixed 500 ms wheel cooldown
+and 0.30 ease. The explicit choices work with every ruleset (issue #218).
+Registered rulesets use their base layer for Default and for the Tab overview.
+A separate megamap remains available under Strict and Community and takes
+over the zoom bindings while selected, except for Strict's legacy controls
+in Default. Selecting Continuous or Steps changes the separate megamap's
+Tab binding back to Options, following the existing Community control
+(DESIGN_INTERFACE_HUD_INPUT §3.15). These are presentation preferences [I6].
+
+No zoom keeps ordinary panning and disables camera pinch, wheel, F9 and
+whole-map Tab zoom. It leaves the separate megamap and the stored icon
+style available. With Modern rules, No zoom keeps Tab for Options. Classic
+offers its native 1×/2× cycle and No zoom, retaining a previously saved
+Enhanced choice for the next switch back.
 
 **Preferred zoom lock (user-authorized 2026-09-30).** Controls → Mouse owns
 `presentation.zoomLockPercent`: an integer percentage, default `100` (1×),
@@ -3755,7 +3762,7 @@ needs a higher floor. It replaces the native detent in smooth camera zoom and
 the native stop in stepped camera zoom. It adds no independent stop at 1×.
 For example, 120 selects approximately 1.2×, keeping the fractional filtering
 of §16.3; it does not change the record scales or make that factor pixel-exact.
-Strict and the separate Community megamap ignore this preference. It changes
+Legacy controls and the separate megamap keep their own stops. It changes
 neither the default battle-entry factor nor explicit `--zoom` framing (§16.8).
 
 `camera.ZoomController` is the state machine, driven once per host Update from
@@ -3768,9 +3775,8 @@ supplied monotonic host milliseconds; neither reads simulation time [I6].
   direction, snap immediately to it. At the default this is approximately
   0.85×..1.15× and snaps to exactly 1×. Smooth pinch stops only when reaching
   or crossing the lock, so nearby factors remain selectable. These are
-  user-authorized renderer preferences, not retail findings. The previous preset list {0.25, 1, 2}
-  remains available through `ZoomSteps` and `NextZoomStep`, but no longer drives
-  Modern's wheel or F9.
+  user-authorized renderer preferences. The preset list {0.25, 1, 2}
+  remains available through `ZoomSteps` and `NextZoomStep` for the legacy controls.
 * **Stepped policy.** The four usable stops are the full-map floor,
   max(floor, 0.25×), the active lock and 2×, sorted in increasing order.
   Duplicate stops collapse, and
@@ -3907,9 +3913,9 @@ cameras and legacy controls retain their existing bounds.
 Targets below the floor are clamped at the controller and
 camera. The viewport span is taken in framebuffer pixels, because the chrome
 does not move with the zoom. The host sets `Camera.ViewportZoomFloor` for legacy
-and the separate Community megamap: the greater axis ratio rounded upward,
-bounded to 1/16..2×, with the earlier clamp. Modern and Community camera zoom
-use the full-map fit. These presentation choices change no simulation, RNG or
+and the separate megamap: the greater axis ratio rounded upward,
+bounded to 1/16..2×, with the earlier clamp. Free camera zoom uses the full-map fit
+under all rules. These presentation choices change no simulation, RNG or
 resource behavior [I6].
 
 `TestOverviewZoomRespectsEdgesAndKeepsFreeAxesAnchored` locks the original
@@ -3954,8 +3960,8 @@ retail primitive intact. Camera tests cover direct and eased pointer anchoring o
 tall and square maps, edge-limited panning, centred fitted axes and the legacy bypass, alongside
 full-map fit, collapsed stops, preferred-lock barriers, reversal, fractional
 wheel travel and wrapping host milliseconds.
-Host tests cover the three mode boundaries, both pinch styles, input ownership,
-overview return and the retained legacy controls. `TestPreferredZoomLockBandAndCrossings`,
+Host tests cover explicit choices in all three modes, both pinch styles, input
+ownership, overview return and the retained legacy controls. `TestPreferredZoomLockBandAndCrossings`,
 `TestPreferredZoomLockWheelHoldAndReset`, `TestCustomZoomLockDoesNotCatchNative`
 and `TestPreferredZoomStopsOrderAndCollapse` lock the custom band, burst hold
 and step ordering. Host tests exercise a 120% pinch, fresh-gesture departure,
@@ -3963,30 +3969,26 @@ free passage through native, settings changes, overview return and mode bypass.
 
 ### 16.8 Runtime switches
 
-* **Modern Tab/F9.** With the Modern renderer, Modern saves the current factor
-  and precise camera origin, then jumps to the
-  full-map floor and centres the map. The next press restores that factor and
-  position, clamped for the current viewport; a saved factor near the preferred
-  lock snaps to it. It clears active pinch, wheel easing and follow. Bookmarks are not
-  restored from the snapshot. Entering classic clears the saved return view.
-  F9 always takes this action while zoom is enabled. Tab takes it on release,
-  like the megamap, only when `presentation.overview = 1` (Overview); with
-  `0` (Options, default), Tab opens and closes Options without changing the
-  camera. Changing the choice to Options cancels a pending Tab release. F2
-  opens Options. Community 3.9 with `presentation.overview = 0` keeps Tab for
-  Options and honors camera zoom preferences, F9 and explicit battle-entry
-  zoom. With `1` it takes Tab for its megamap and ignores F9 and explicit
-  battle-entry zoom; Strict 3.1 retains its 1× → 2× → 0.25× F9 cycle.
-  The Camera zoom selector remains usable with Community's megamap selected:
-  choosing Continuous or Steps also selects Tab: Options, restoring the camera
-  consumer without changing gameplay (interface §3.15, issue #99).
-  Classic keeps its 1× ↔ 2× F9 cycle in
-  Modern, Community camera zoom and Strict, and Tab's options binding in
-  Modern and Community camera zoom. No zoom disables F9 in both renderers and
-  retains Tab for Options.
-  `TestModernTabOptionsPreference` locks the menu toggle without camera movement
-  in Continuous and Steps, and F9's independent overview action;
-  `TestModernTabOptionsCancelsPendingOverview` locks cancellation across a preference change.
+* **Tab and F9.** With Enhanced camera zoom enabled, F9 saves the current
+  factor and precise camera origin, then centres the map at the full-map
+  floor. The next press restores the saved view, clamped for the current
+  viewport. A saved factor near the preferred lock snaps to it. This clears
+  active pinch, wheel easing and follow. Bookmarks keep their current values.
+  Switching to Classic clears the saved return view.
+  Modern also does this on Tab release when `presentation.overview = 1`
+  (Overview). With `0` (Options, default), Tab opens and closes Options;
+  changing to Options cancels a pending Tab release. Strict and Community
+  use their separate megamap when Overview is selected (interface §3.15).
+  When Tab is set to Options, both honor free camera zoom preferences,
+  F9 and explicit battle-entry zoom. Strict in Default retains its legacy
+  1× → 2× → 0.25× F9 cycle under Enhanced. Classic keeps its 1× ↔ 2× F9 cycle
+  when camera zoom is enabled. A separate megamap with camera zoom disabled
+  keeps Tab for the megamap and suppresses F9 and battle-entry zoom. F2
+  opens Options. No zoom disables F9 in either renderer.
+  `TestExplicitCameraZoomIgnoresBattleRules` locks wheel, pinch, F9 return
+  and battle-entry framing with explicit camera choices in each mode.
+  `TestModernTabOptionsPreference` locks the menu toggle without camera movement,
+  and `TestModernTabOptionsCancelsPendingOverview` covers a preference change.
 * **The wheel** is §16.6.
 * **`--zoom`** accepts any factor in the free range for the modern executor and
   only 1 or 2 for classic — the restriction is applied after parsing,
@@ -4731,14 +4733,14 @@ before designing any.
 
 **Nanolathe Modern policy (user-authorized 2026-09-30).**
 `presentation.strategicIconStyle` selects `0` (Modern, default) or `1`
-(Community 3.9) in Modern and Community camera zoom. Modern symbols ignore the
+(Community 3.9) with free camera zoom in any ruleset. Modern symbols ignore the
 optional path and mod auto-discovery; Community icons use the authored mapping below. The Controls
 screen's Mouse tab exposes this independently of Smooth/Steps. A live change
 joins speculative recording, invalidates the paused world and accepted icon
 projection, and rebuilds the battle catalog once. Missing community art retains
 the generated fallback; no substitute historical art is invented. Community
-3.9's separate megamap keeps its own icon bank regardless of this preference;
-Strict retains its existing optional custom-icon resolution.
+3.9 and Strict 3.1 keep their own icon bank on the separate megamap. Strict
+retains its optional custom-icon resolution with legacy controls.
 
 `settings.Presentation.StrategicIconConfig` is an optional host path to the
 community draw engine's
