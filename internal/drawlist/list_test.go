@@ -1,6 +1,7 @@
 package drawlist
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/nanolathe-gg/nanolathe/formats"
@@ -286,5 +287,27 @@ func TestHaloExpandMatchesTheRadiusTest(t *testing.T) {
 				t.Fatalf("offset (%d,%d): covered %v, want %v", dx, dy, got, want)
 			}
 		}
+	}
+}
+
+func TestTakeCursorKeepsExpansionAndResolvedPosition(t *testing.T) {
+	frame := &formats.GAFFrame{Width: 3, Height: 4, XOffset: 1, YOffset: 2}
+	var l List
+	l.RecordClear()
+	l.RecordSurface(Surface{})
+	l.RecordCursor(Cursor{Frame: frame})
+	l.RecordExpand()
+	l.PositionCursor(12, 18)
+
+	if got := l.TakeCursor(); got != (Cursor{Frame: frame, HotX: 11, HotY: 16}) {
+		t.Fatalf("detached cursor = %+v", got)
+	}
+	if l.TakeCursor().Frame != nil {
+		t.Fatal("detached cursor remained in the frame")
+	}
+	var r recorder
+	l.Replay(&r)
+	if want := []string{"clear", "surface", "expand"}; !slices.Equal(r.tags, want) {
+		t.Fatalf("replay = %v, want %v", r.tags, want)
 	}
 }
