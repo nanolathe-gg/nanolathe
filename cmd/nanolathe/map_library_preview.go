@@ -13,21 +13,30 @@ import (
 	"github.com/nanolathe-gg/nanolathe/internal/modfetch"
 )
 
+const (
+	mapFailureTitleWidth = 296
+	mapFailureWidth      = 408
+)
+
 // This host-owned catalogue keeps the ordinary map chooser's preview intact.
-// Transfer status uses the upper-right space, above the picture. The search
-// box and the sort/kind/AI cycle buttons are host controls in the retail
-// window's own style (docs/DESIGN_MODS_MUTATORS.md §5.6).
+// Transfer status fits above the picture and failures span the bottom of the
+// dialog (docs/DESIGN_INTERFACE_HUD_INPUT.md "Community map downloads").
 func buildMapsPreviewWindow(w *gui.Window) {
 	for i := range w.Gadgets {
 		gad := &w.Gadgets[i]
 		switch gad.Name {
 		case "STATUS":
-			gad.Rect = gui.Rect{X: 352, Y: 86, W: 116, H: 48}
-		case "STATUS2", "STATUS3":
-			gad.Active = 0
+			gad.Rect = gui.Rect{X: 352, Y: 86, W: 116, H: 36}
+		case "STATUS2":
+			gad.Name, gad.SourceName = "MAPFAILURETITLE", "MAPFAILURETITLE"
+			gad.Rect = gui.Rect{X: 60, Y: 386, W: mapFailureTitleWidth, H: 14}
+		case "STATUS3":
+			gad.Name, gad.SourceName = "MAPFAILUREREASON", "MAPFAILUREREASON"
+			gad.Rect = gui.Rect{X: 60, Y: 400, W: mapFailureWidth, H: 14}
 		}
 	}
 	w.Gadgets = append(w.Gadgets,
+		gui.Gadget{Name: "MAPFAILUREHINT", Kind: gui.KindLabel, Active: 1, Attribs: gui.AttribInert, ColorF: 15, Rect: gui.Rect{X: 366, Y: 386, W: 102, H: 14}},
 		gui.Gadget{Name: "CATALOGUEPIC", Kind: gui.KindSurface, Active: 1, Rect: gui.Rect{X: 352, Y: 150, W: 116, H: 116}},
 		// The legend and status sit under the picture, not over it, so an
 		// annotated preview is never covered by its own key.

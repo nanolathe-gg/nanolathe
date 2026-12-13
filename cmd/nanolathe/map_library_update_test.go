@@ -8,12 +8,15 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/nanolathe-gg/nanolathe/internal/gui"
 	"github.com/nanolathe-gg/nanolathe/internal/maplibrary"
 	"github.com/nanolathe-gg/nanolathe/internal/modfetch"
 	"github.com/nanolathe-gg/nanolathe/internal/modlibrary"
@@ -155,6 +158,96 @@ func installedSHA(t *testing.T, lib *modlibrary.Library, id string) string {
 		t.Fatalf("%s is not installed: %v", id, err)
 	}
 	return mod.Receipt.SHA256
+}
+
+func TestMapCatalogueReportsFeatureConflictAcrossFilters(t *testing.T) {
+	g, lib, base := mapUpdateShell(t)
+	f := newMapCatalogueFixture(t)
+	dep := f.publish("conflict-features", "features.zip", "", nil, map[string][]byte{
+		"features/a/conflict.tdf": []byte("[base-tree]{metal=22;}"),
+	})
+	entry := f.publish("conflict-map", "conflict.zip", "maps/conflict.ota", []string{dep.ID}, map[string][]byte{
+		"maps/conflict.ota": []byte(`[GlobalHeader]{[Schema 0]{Type=Network 1;}}`),
+		"maps/conflict.tnt": updateFixtureTerrain("base-tree"),
+	})
+	entry.Name, entry.Kind = "Fixture Islands", "green"
+	other := modfetch.Entry{ID: "other-map", Name: "Other Islands", Kind: "metal"}
+	window := &gui.Window{Gadgets: []gui.Gadget{
+		{Kind: gui.KindPanel},
+		{Name: "LOAD", Kind: gui.KindButton, Active: 1},
+		{Name: "MAPNAMES", Kind: gui.KindListBox, Active: 1},
+		{Name: "STATUS", Kind: gui.KindLabel, Active: 1},
+		{Name: "STATUS2", Kind: gui.KindLabel, Active: 1},
+		{Name: "STATUS3", Kind: gui.KindLabel, Active: 1},
+	}}
+	buildMapsPreviewWindow(window)
+	panel := ui.NewPanel(window)
+	mapsFetchUI, mapsFetchPanel = &mapsFetch{lib: lib, entries: []modfetch.Entry{entry, other}, dependencies: []modfetch.Entry{dep}}, panel
+	g.frontend.Panels.Push(panel)
+	t.Cleanup(func() { mapsFetchUI, mapsFetchPanel = nil, nil })
+
+	log, err := os.Create(filepath.Join(t.TempDir(), "stderr.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	oldStderr := os.Stderr
+	os.Stderr = log
+	defer func() { os.Stderr = oldStderr }()
+
+	panel.SetText("MAPSEARCH", "fixture")
+	g.syncMapsSearch(panel)
+	before := g.setup
+	g.activateMapsGadget("LOAD")
+	job := waitForJob(t, &mapDownload)
+	if job.total == 0 || job.done != job.total {
+		t.Fatalf("archive did not finish downloading: %d of %d bytes", job.done, job.total)
+	}
+	g.pollMapsFetch()
+	checkFailure := func() {
+		t.Helper()
+		for name, want := range map[string]string{
+			"MAPFAILURETITLE":  "Could not install Fixture Islands",
+			"MAPFAILUREREASON": "map support changes an existing feature (base-tree)",
+			"MAPFAILUREHINT":   "See terminal log",
+		} {
+			if got := panel.TextOf(name); got != want {
+				t.Errorf("%s = %q, want %q", name, got, want)
+			}
+		}
+	}
+	checkFailure()
+	if got := panel.TextOf("STATUS"); got != "1 of 2 community maps" {
+		t.Fatalf("search status = %q", got)
+	}
+	panel.SetText("MAPSEARCH", "other")
+	g.syncMapsSearch(panel)
+	g.activateMapsGadget("MAPTYPE")
+	g.pollMapsFetch()
+	checkFailure()
+	if g.setup.MapName != before.MapName || g.cs.baseRoots[0] != base {
+		t.Fatal("failed installation changed the live map or base content")
+	}
+	if installed, err := lib.Installed(); len(installed) != 0 || err != nil {
+		t.Fatalf("failed installation published packages: %v, %v", installed, err)
+	}
+	raw, err := os.ReadFile(log.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	diagnostic := string(raw)
+	for _, want := range []string{
+		`could not install map "Fixture Islands" (conflict-map@1)`,
+		"installing map package conflict-features@1",
+		"map support changes an existing feature: logical path base-tree",
+		"providers searched [",
+		base,
+		"expected base feature definitions unchanged",
+	} {
+		if strings.Count(diagnostic, want) != 1 {
+			t.Errorf("expected %q once in stderr, got %q", want, diagnostic)
+		}
+	}
 }
 
 // A catalogue republish of an installed id@version, of a map or of a feature

@@ -414,3 +414,38 @@ and no shared dependency is needed. The four total 5541937 download bytes and
 | luschinfloggen | `maps/luschinfloggen.ota` | 1018945 | 3111601 | `floggen.ufo` | `0e88714622e3bd45f1d1747c81f84ba72f7e3a0c5d476a150f15535f9a3bc978` |
 | mounds-of-mars | `maps/mounds of mars.ota` | 1509919 | 4566972 | `Mndsmars.ufo` | `69be3671a251f0b2c9940e502226c220c389cf49f7ae8bef788f31eae9e10704` |
 | pc-games-evad-river-delta | `maps/pc games' evad river delta.ota` | 1136348 | 3719399 | `Evadrivd.ufo` | `4c825aff22668f7f7e55438be27b8fdff1d09ab6f53619974d82493bda5a274a` |
+
+## Centre Citadel V2-2 compatibility — November 29, 2026
+
+**Established — published package collision.** With `coast4coast@r2010`
+already mounted, the downloaded `community-features@2004-2013` package
+fails installation before `centre-citadel-v2-2@r2010` on TA Zero
+`alpha5-20241224`, Resurrected `7.1test` and Twilight `2.0-beta98`.
+The three mods carry the same `TA_Features_2013.ccx` identified above.
+Its `features/mw_ox707/decals.tdf` supplies a 1×1 `airpad1` footprint.
+The shared package's earlier-sorting `features/misc/decals.tdf` would
+replace it with 15×15. The package validator protects the existing mod
+definition. The published map and dependency install with the reference
+retail stack and with Escalation `10.2.0`, ProTA `4.8` or Mayhem `11.3.0`
+selected. The issue report does not identify the active content stack.
+
+| Tested catalogue archive | SHA-256 |
+|---|---|
+| `centre-citadel-v2-2-r2010.zip` | `592e3470beab37fc49d565db19c1f3114b9a1bd5ffffae1acb23822c0c273cc9` |
+| `community-features-2004-2013.zip` | `46c2365473086f6f705b49584eaf5ba29deefd4110cd2436615bfa7cf94006df` |
+| `coast4coast-r2010.zip` | `2c1f33c19894ac3ccc24fa4a307b4505c502a25f7129038a081cad458c50a3dd` |
+
+**Established — bounded repackaging check.** Removing the map's dependency
+alone leaves `CreTreeSmudge01` unresolved on retail and leaves a map-local
+feature conflict, `egaquaore1`, on TA Zero. A local `tools/package-maps`
+build bundled the map's 221 non-retail placed or successor definitions
+at a fallback feature path sorted after the tested mods' definitions.
+It retained the original OTA, TNT and credits, and included the 18 shared
+art banks those definitions need. It installed through the ordinary gate
+on all seven stacks above with Coast 4 Coast already mounted. On retail its
+OTA and TNT, 349 compiled definitions in the placement and successor
+closure, and 37 referenced art files matched the published map with the
+shared pack mounted. It also installed on retail with the old shared pack
+still mounted. This candidate has not been published. Release verification
+still needs the wider installed catalogue, in-place updates and battle
+loading on the affected stacks.

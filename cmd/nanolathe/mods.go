@@ -830,6 +830,9 @@ type modDownloadJob struct {
 	installs    int    // completed installs, so an open screen re-reads the library
 	dirty       bool
 	mounted     settings.ModSelection // render-thread snapshots, read by the install worker
+
+	failure       modDownloadFailure
+	reportFailure func(modfetch.Entry, modDownloadFailure)
 }
 
 var modDownload modDownloadJob
@@ -877,7 +880,13 @@ type modDownloadView struct {
 	installing  bool
 	done, total int64
 	outcome     string // set while a finished job's outcome is unseen
+	failure     modDownloadFailure
 	installs    int
+}
+
+type modDownloadFailure struct {
+	action string
+	err    error
 }
 
 func (j *modDownloadJob) view() modDownloadView {
@@ -885,7 +894,7 @@ func (j *modDownloadJob) view() modDownloadView {
 	defer j.mu.Unlock()
 	v := modDownloadView{entry: j.entry, running: j.running, installing: j.installing, done: j.done, total: j.total, installs: j.installs}
 	if !j.running && j.unseen {
-		v.outcome = j.outcome
+		v.outcome, v.failure = j.outcome, j.failure
 	}
 	return v
 }
@@ -902,9 +911,11 @@ func (j *modDownloadJob) start(entry modfetch.Entry, download func(ctx context.C
 	ctx, cancel := context.WithCancel(context.Background())
 	j.entry, j.running, j.installing, j.cancelled = entry, true, false, false
 	j.done, j.total, j.cancel, j.unseen, j.dirty = 0, entry.Archive.Size, cancel, false, true
+	j.failure = modDownloadFailure{}
 	j.mu.Unlock()
 	go func() {
 		defer cancel()
+		action := "download"
 		err := download(ctx, func(done, total int64) {
 			j.mu.Lock()
 			j.done, j.total, j.dirty = done, total, true
@@ -914,6 +925,7 @@ func (j *modDownloadJob) start(entry modfetch.Entry, download func(ctx context.C
 			j.mu.Lock()
 			j.installing, j.dirty = true, true
 			j.mu.Unlock()
+			action = "install"
 			err = install()
 		}
 		j.mu.Lock()
@@ -926,13 +938,30 @@ func (j *modDownloadJob) start(entry modfetch.Entry, download func(ctx context.C
 			// that the download resumes next time.
 			j.outcome = "Download cancelled"
 		case err != nil:
-			j.outcome = "Failed: " + err.Error()
+			j.recordFailureLocked(action, err)
 		default:
 			j.outcome = entry.Name + " " + entry.Version + " installed"
 			j.installs++
 		}
 	}()
 	return true
+}
+
+// fail records a failure on the frontend after the worker completes or before
+// a request can start.
+func (j *modDownloadJob) fail(entry modfetch.Entry, action string, err error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.entry = entry
+	j.recordFailureLocked(action, err)
+}
+
+func (j *modDownloadJob) recordFailureLocked(action string, err error) {
+	j.failure = modDownloadFailure{action: action, err: err}
+	j.outcome, j.unseen = "Failed: "+err.Error(), true
+	if j.reportFailure != nil {
+		j.reportFailure(j.entry, j.failure)
+	}
 }
 
 // cancelNetwork is the player cancelling the running download. It reports

@@ -136,9 +136,14 @@ var (
 	mapsFetchUI     *mapsFetch
 	mapsFetchPanel  *ui.Panel
 	mapsFetchAssets *retailPanelAssets
-	mapDownload     modDownloadJob
+	mapDownload     = modDownloadJob{reportFailure: logMapDownloadFailure}
 	mapInstallsSeen int
 )
+
+func logMapDownloadFailure(entry modfetch.Entry, failure modDownloadFailure) {
+	fmt.Fprintf(os.Stderr, "nanolathe: could not %s map %q (%s@%s): %v\n",
+		failure.action, entry.Name, entry.ID, entry.Version, failure.err)
+}
 
 func (g *gameShell) mapsFetchActive() bool {
 	return mapsFetchUI != nil && mapsFetchPanel != nil && g.activePanel() == mapsFetchPanel
@@ -341,17 +346,12 @@ func (g *gameShell) activateMapsGadget(name string) bool {
 		deps := append([]modfetch.Entry(nil), state.dependencies...)
 		installed := modInstalled(state.installed, entry) && !mapUpdateAvailable(state.installed, entry, deps)
 		state.mu.Unlock()
-		var err error
 		if installed {
-			err = g.selectLibraryMap(entry)
-		} else {
-			err = g.startMapDownload(state.lib, entry, deps)
-		}
-		if err != nil {
-			state.mu.Lock()
-			state.status, state.dirty = noticeReason(err), true
-			state.mu.Unlock()
-			mapDownload.acknowledge()
+			if err := g.selectLibraryMap(entry); err != nil {
+				mapDownload.fail(entry, "select", err)
+			}
+		} else if err := g.startMapDownload(state.lib, entry, deps); err != nil {
+			mapDownload.fail(entry, "download", err)
 		}
 		if g.mapsFetchActive() {
 			g.refreshMapsFetch()
@@ -440,6 +440,19 @@ type mapInstallRequest struct {
 	mounted    []string         // the mounted downloaded packages
 }
 
+// mapPackageInstallError keeps the failed package identity even when it is a
+// shared dependency of the map the player requested.
+type mapPackageInstallError struct {
+	id, version string
+	err         error
+}
+
+func (e *mapPackageInstallError) Error() string {
+	return fmt.Sprintf("installing map package %s@%s: %v", e.id, e.version, e.err)
+}
+
+func (e *mapPackageInstallError) Unwrap() error { return e.err }
+
 // pendingMapReplacement is a downloaded request that replaces an installed
 // package. The front end installs it between remounts (installMapReplacement).
 var pendingMapReplacement *mapInstallRequest
@@ -484,7 +497,7 @@ func (r *mapInstallRequest) install(unmount func(dir string) error) error {
 		options := e.InstallOptions()
 		options.Validate = r.validator(e)
 		if _, err := r.lib.InstallArchive(dst, options); err != nil {
-			return err
+			return &mapPackageInstallError{id: e.ID, version: e.Version, err: err}
 		}
 		_ = os.Remove(dst)
 	}
@@ -582,20 +595,13 @@ func (g *gameShell) pollMapsFetch() {
 	// battle keeps its original mount for its full lifetime.
 	if !job.running && job.installs != mapInstallsSeen && g.battle == nil && g.frontend.Mode != modeLoading {
 		mapInstallsSeen = job.installs
-		outcome := ""
 		if r := pendingMapReplacement; r != nil {
 			pendingMapReplacement = nil
 			if err := g.installMapReplacement(r); err != nil {
-				outcome = "Failed: " + noticeReason(err)
+				mapDownload.fail(job.entry, "update", err)
 			}
 		} else if err := g.refreshMapLibrary(); err != nil {
-			outcome = "Installed; could not refresh maps: " + noticeReason(err)
-		}
-		if outcome != "" {
-			mapDownload.mu.Lock()
-			mapDownload.outcome = outcome
-			mapDownload.unseen = true
-			mapDownload.mu.Unlock()
+			mapDownload.fail(job.entry, "refresh after installing", err)
 		}
 		dirty = true
 	}
@@ -761,6 +767,10 @@ func (g *gameShell) refreshMapsFetch() {
 		}
 	}
 	status, percent, bytes := state.status, "", ""
+	if state.query != "" || state.kind != "" {
+		status = fmt.Sprintf("%d of %d community maps", len(state.listRows), len(state.entries))
+	}
+	failureTitle, failureReason, failureHint := "", "", ""
 	switch {
 	case job.installing:
 		status = "Installing " + job.entry.Name
@@ -770,11 +780,17 @@ func (g *gameShell) refreshMapsFetch() {
 			percent = fmt.Sprintf("%d%%", job.done*100/job.total)
 			bytes = fmt.Sprintf("%.1f / %.1f MB", float64(job.done)/1e6, float64(job.total)/1e6)
 		}
+	case job.failure.err != nil:
+		failureTitle = fmt.Sprintf("Could not %s %s", job.failure.action, job.entry.Name)
+		reason := job.failure.err
+		var failedPackage *mapPackageInstallError
+		if errors.As(reason, &failedPackage) {
+			reason = failedPackage.err
+		}
+		failureReason = strings.Join(strings.Fields(noticeReason(reason)), " ")
+		failureHint = "See terminal log"
 	case job.outcome != "":
 		status = job.outcome
-	}
-	if state.query != "" || state.kind != "" {
-		status = fmt.Sprintf("%d of %d community maps", len(state.listRows), len(state.entries))
 	}
 	if percent != "" {
 		detail = percent + "   " + bytes
@@ -787,10 +803,11 @@ func (g *gameShell) refreshMapsFetch() {
 	retailGreyGadget(p.Window, "MAPTYPE", len(mapKinds(state.entries)) == 0)
 	p.SetText("DESCRIPTION", g.fitDetail(mapCatalogueText(description), 230, 2))
 	p.SetText("SIZE", g.fitDetail(mapCatalogueText(detail), 230, 1))
-	p.SetText("STATUS", g.fitDetail(mapCatalogueText(status), 116, 3))
+	p.SetText("STATUS", g.fitDetail(mapCatalogueText(status), 116, 2))
 	p.SetText("PREVIEWSTATUS", g.fitDetail(mapCatalogueText(previewStatus), 116, 2))
-	p.SetText("STATUS2", percent)
-	p.SetText("STATUS3", bytes)
+	p.SetText("MAPFAILURETITLE", g.fitDetail(mapCatalogueText(failureTitle), mapFailureTitleWidth, 1))
+	p.SetText("MAPFAILUREREASON", g.fitDetail(mapCatalogueText(failureReason), mapFailureWidth, 1))
+	p.SetText("MAPFAILUREHINT", failureHint)
 	p.SetText("LOAD", action)
 	p.SetText("PREVMENU", "Close")
 	retailGreyGadget(p.Window, "LOAD", job.installing || (!job.running && (len(items) == 0 || blocked)))
