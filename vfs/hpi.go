@@ -159,6 +159,15 @@ func (a *Archive) setMountInfo(priority, order int) {
 	}
 }
 
+func (a *Archive) markSupplement() {
+	for _, entry := range a.entries {
+		entry.info.Source.Supplement = true
+	}
+	for i := range a.indexedEntries {
+		a.indexedEntries[i].Source.Supplement = true
+	}
+}
+
 func (a *Archive) index() error {
 	header := make([]byte, hpiHeaderSize)
 	if err := readAtFull(a.reader, 0, header); err != nil {

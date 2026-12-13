@@ -877,9 +877,30 @@ hash-bound resume mechanism.
 
 On ordinary desktop startup, installed map roots mount in deterministic
 order below the retail roots and the active mod. Existing retail/mod assets
-therefore win any overlapping logical path. Validation also refuses differing
-same-name feature definitions even when they live at different logical paths,
-because feature compilation resolves names as well as paths. Packages exclude
+therefore win any overlapping logical path.
+
+**Base and mod features win by name (user-authorized 2026-12-13, issue
+#220).** Feature compilation resolves names as well as paths, and retail
+keeps the first record it parses [02 "Feature record"], so a package file
+that sorts early could otherwise take a feature name from the base install or
+the mod. Map package roots are mounted as supplementary
+(`vfs.GameRoot.Supplement`), and the feature compiler reads their files only
+after every other file. A feature the base install or the selected mod
+defines therefore keeps that definition under every file name, and a package
+only adds names. A package that carries its own copy of such a feature
+installs and mounts, and plays with the base or mod definition; a map
+authored against the package's copy shows the mod's version under that mod.
+This replaces the earlier rule, which refused such a package at install and
+left it unmounted after a mod switch: the shared feature pack was prepared
+against the retail install alone, so mods that define one of its names could
+not install any map that needs it. It is host content policy for downloaded
+packages in every gameplay mode, not a retail finding and not a gameplay
+rule. With no package mounted the compile order is retail's, so the retail
+baseline, catalog hashes and every fingerprint lock are unchanged. An online
+room mounts its packages the same way on every seat (DESIGN_MULTIPLAYER
+§16.8). Between two packages file order still decides a shared name, so the
+install gate keeps refusing a package that would change a feature of its own
+dependency or of another installed package. Packages exclude
 the authoritative sight-mask archive. When a downloaded map root is mounted,
 the terrain-file read cap is at least 64 MiB: a bounded host admission budget
 for the inspected large maps, not a change to terrain interpretation. Other
@@ -893,8 +914,8 @@ Profiles that redirect map or feature-support directories omit the automatic
 library mount; the download dialog explains that their layout is unsupported.
 Unrelated directory redirects do not disable maps. Installed maps never stop
 a start: the mount-time audit ignores file-manager clutter, and a package
-that fails it, or no longer validates against the current base and mod
-stack, is left unmounted with a notice naming its directory
+that fails it, or whose features no longer compile with the current base and
+mod stack, is left unmounted with a notice naming its directory
 ([DESIGN_CONTENT_VFS §5](DESIGN_CONTENT_VFS.md#5-divergences)).
 
 The picker shows download progress and failures, can cancel a transfer, and

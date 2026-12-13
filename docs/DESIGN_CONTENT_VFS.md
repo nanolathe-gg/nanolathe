@@ -772,15 +772,17 @@ selection or the active battle's limit, including Strict restore behavior.
 **Downloaded community maps** (user-authorized 2026-10-05) live in a separate
 map library. Ordinary desktop mounts put its installed map/feature roots
 below the base install and the active mod, so existing logical paths keep
-their winners. The map catalogue and installation boundary are owned by
+their winners. The roots are marked supplementary (`vfs.GameRoot.Supplement`,
+carried on each entry's provenance), which changes no lookup: the feature
+compiler uses the mark to let base and mod features win by name. The map catalogue and installation boundary are owned by
 [DESIGN_MODS_MUTATORS §5.6](DESIGN_MODS_MUTATORS.md#56-community-map-catalogue).
 Captures, benchmarks and displayless runs retain explicit-root control.
 Downloaded maps never stop a start. The mount-time audit ignores file-manager
 clutter inside a package (`.DS_Store`, `Thumbs.db`, `desktop.ini`, AppleDouble
 `._*` files and `__MACOSX/` folders), which never counts as a map; installing a
 hash-pinned archive stays strict. A package that still fails its identity or
-content audit, or no longer validates against the current base and mod stack
-(such as a feature collision), is left unmounted with a startup notice naming
+content audit, or whose features no longer compile with the current base and
+mod stack, is left unmounted with a startup notice naming
 the reason and its directory, while the base game and the other packages
 mount; its map stays removable from the catalogue.
 

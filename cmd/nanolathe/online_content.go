@@ -562,7 +562,7 @@ func roomContentFS(cs *contentSet, plan roomContentPlan) (*vfs.FS, vfs.FSOps, er
 	factions, models := factionArchives(supplies), modelArchives(supplies)
 	roots := make([]vfs.GameRoot, 0, len(plan.packages)+len(cs.baseRoots)+1)
 	for _, dir := range plan.packages {
-		roots = append(roots, vfs.GameRoot{Dir: dir})
+		roots = append(roots, vfs.GameRoot{Dir: dir, Supplement: true})
 	}
 	for i, root := range cs.baseRoots {
 		admit := func(name string) bool {

@@ -91,7 +91,7 @@ func (g *gameShell) saveGeneratedMap(m *generatedMap) error {
 	if _, err := lib.InstallArchive(archive, modlibrary.InstallOptions{
 		Source:   "generated:" + m.recipe.Code,
 		Recipe:   string(recipe),
-		Validate: maplibrary.Validator(g.cs.baseAndModRoots(), "maps/"+name+".ota"),
+		Validate: maplibrary.Validator(nil, g.cs.baseAndModRoots(), "maps/"+name+".ota"),
 	}); err != nil {
 		return err
 	}

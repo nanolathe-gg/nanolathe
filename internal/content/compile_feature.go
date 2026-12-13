@@ -371,11 +371,52 @@ func LinkFeatureSuccessors(features map[string]*FeatureDef) error {
 // features/<group>/*.tdf (17 group directories in retail) [PLAN 02 Discovery].
 // It returns a map keyed by CanonicalKey(feature name) [02 §5].
 // The helper uses only typed accessors from formats/tdf_typed.go [02 §4].
+//
+// Files of a supplementary root (vfs.GameRoot.Supplement, a downloaded map
+// package) are read after every other file, whatever their paths. A feature
+// name the base install or the selected mod defines therefore keeps that
+// definition, and a package only adds names (docs/DESIGN_MODS_MUTATORS.md
+// §5.6). This is host content policy, not a retail finding; with no
+// supplementary root the order is retail's alone.
 func CompileFeatures(fs vfs.FSOps) (map[string]*FeatureDef, error) {
 	if fs == nil {
 		return nil, fmt.Errorf("content: nil VFS")
 	}
 	result := make(map[string]*FeatureDef)
+
+	compileFile := func(e vfs.EntryInfo) error {
+		// The parser's own byte budget is the admission bound; a smaller
+		// read cap silently dropped otherwise valid feature packs [fmt tdf].
+		prov := ProvenanceFrom(e)
+		data, err := fs.ReadFileLimit(e.Path, int64(formats.DefaultTDFLimits().MaxBytes))
+		if err != nil {
+			return fmt.Errorf("nanolathe: feature definition read: logical path %s, providers searched [%s], expected readable feature definitions: %w", e.Path, prov.ProviderID, portableContentCause(err))
+		}
+		doc, err := formats.ParseTDF(data)
+		if err != nil {
+			return formats.WithTDFContext(fs, err, e.Path)
+		}
+		for _, section := range doc.Root.Sections() {
+			name := trimTDFSemantic(section.OriginalName)
+			if name == "" {
+				name = trimTDFSemantic(section.Name)
+			}
+			if name == "" {
+				continue
+			}
+			fd := compileFeatureSection(section, name, prov)
+			key := CanonicalKey(name)
+			// Duplicate section names retain the first parsed record [02
+			// "Feature record"]. ReadDir and section order are deterministic.
+			if _, exists := result[key]; !exists {
+				result[key] = fd
+			}
+		}
+		return nil
+	}
+
+	// Supplementary files wait until the walk has read every other file.
+	var supplements []vfs.EntryInfo
 
 	// Recursive discovery — features is a directory with subdirs [PLAN 02 Discovery].
 	var walk func(dir string) error
@@ -398,32 +439,12 @@ func CompileFeatures(fs vfs.FSOps) (map[string]*FeatureDef, error) {
 			if !strings.HasSuffix(asciiFoldContent(e.Path), ".tdf") {
 				continue
 			}
-			// The parser's own byte budget is the admission bound; a smaller
-			// read cap silently dropped otherwise valid feature packs [fmt tdf].
-			prov := ProvenanceFrom(e)
-			data, err := fs.ReadFileLimit(e.Path, int64(formats.DefaultTDFLimits().MaxBytes))
-			if err != nil {
-				return fmt.Errorf("nanolathe: feature definition read: logical path %s, providers searched [%s], expected readable feature definitions: %w", e.Path, prov.ProviderID, portableContentCause(err))
+			if e.Source.Supplement {
+				supplements = append(supplements, e)
+				continue
 			}
-			doc, err := formats.ParseTDF(data)
-			if err != nil {
-				return formats.WithTDFContext(fs, err, e.Path)
-			}
-			for _, section := range doc.Root.Sections() {
-				name := trimTDFSemantic(section.OriginalName)
-				if name == "" {
-					name = trimTDFSemantic(section.Name)
-				}
-				if name == "" {
-					continue
-				}
-				fd := compileFeatureSection(section, name, prov)
-				key := CanonicalKey(name)
-				// Duplicate section names retain the first parsed record [02
-				// "Feature record"]. ReadDir and section order are deterministic.
-				if _, exists := result[key]; !exists {
-					result[key] = fd
-				}
+			if err := compileFile(e); err != nil {
+				return err
 			}
 		}
 		return nil
@@ -431,6 +452,11 @@ func CompileFeatures(fs vfs.FSOps) (map[string]*FeatureDef, error) {
 
 	if err := walk("features"); err != nil {
 		return nil, err
+	}
+	for _, e := range supplements {
+		if err := compileFile(e); err != nil {
+			return nil, err
+		}
 	}
 
 	// Second pass: resolve successor hops, fatal on missing [GAP T14] C9.
