@@ -465,22 +465,22 @@ func (r *mapInstallRequest) dir(e modfetch.Entry) string {
 // dependencies only. Every other mounted package keeps its feature
 // definitions; e's own previous version is not one of them.
 func (r *mapInstallRequest) validator(e modfetch.Entry) func(string, modlibrary.Metadata) error {
-	var required, others []string
+	var dependencies, others []string
 	if e.Map != "" {
 		for _, dep := range r.entries {
 			if dep.Map == "" {
-				required = append(required, r.dir(dep))
+				dependencies = append(dependencies, r.dir(dep))
 			}
 		}
 	}
-	required = append(required, r.baseAndMod...)
+	required := append(append([]string(nil), dependencies...), r.baseAndMod...)
 	for _, dir := range r.mounted {
 		if modDirectoryMounted(dir, required) || filepath.Base(filepath.Dir(dir)) == e.ID {
 			continue
 		}
 		others = append(others, dir)
 	}
-	return maplibrary.InstallValidator(required, others, e.Map)
+	return maplibrary.InstallValidator(dependencies, r.baseAndMod, others, e.Map)
 }
 
 // install installs the verified downloads in order. unmount, when set, runs

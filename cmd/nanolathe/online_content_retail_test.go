@@ -240,7 +240,7 @@ func TestOnlineRoomFetchesItsMapPackageRetail(t *testing.T) {
 		t.Fatal(err)
 	}
 	options := entry.InstallOptions()
-	options.Validate = maplibrary.InstallValidator([]string{retail}, nil, entry.Map)
+	options.Validate = maplibrary.InstallValidator(nil, []string{retail}, nil, entry.Map)
 	if _, err := lib.InstallArchive(archive, options); err != nil {
 		t.Fatal(err)
 	}

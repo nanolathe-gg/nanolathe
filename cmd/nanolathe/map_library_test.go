@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nanolathe-gg/nanolathe/internal/content"
 	"github.com/nanolathe-gg/nanolathe/internal/gui"
 	"github.com/nanolathe-gg/nanolathe/internal/input"
 	"github.com/nanolathe-gg/nanolathe/internal/maplibrary"
@@ -89,9 +90,11 @@ func TestMapLibraryMountPreservesBasePrecedenceAndCaptureIsolation(t *testing.T)
 }
 
 // Downloaded maps never stop a start. File-manager clutter is ignored; a
-// package that fails its mount-time audit, or collides with a base feature,
-// is left out with a notice naming its directory while the others mount, and
-// a left-out map stays removable.
+// package that fails its mount-time audit is left out with a notice naming
+// its directory while the others mount, as is one whose features no longer
+// compile, and a left-out map stays removable.
+// A package that redefines a base feature mounts: the base definition wins
+// by name (docs/DESIGN_MODS_MUTATORS.md §5.6).
 func TestMapLibraryMountSkipsBadPackagesAndStillStarts(t *testing.T) {
 	base, _ := modFixture(t)
 	writeModFixtureFile(t, base, "features/z/base.tdf", "[tree]{metal=10;}")
@@ -123,6 +126,7 @@ func TestMapLibraryMountSkipsBadPackagesAndStillStarts(t *testing.T) {
 	good := install("good", nil)
 	bad := install("bad", nil)
 	collides := install("collides", map[string]string{"features/a/override.tdf": "[tree]{metal=20;}"})
+	broken := install("broken", map[string]string{"features/b/stump.tdf": "[stump]{featuredead=absent;}"})
 	for _, name := range []string{".DS_Store", "maps/.DS_Store", "Thumbs.db", "desktop.ini", "._x", "maps/._good.ota", "__MACOSX/maps/._good.tnt"} {
 		writeModFixtureFile(t, good.Dir, name, "\x00\x05\x16\x07")
 	}
@@ -134,8 +138,11 @@ func TestMapLibraryMountSkipsBadPackagesAndStillStarts(t *testing.T) {
 	}
 	g := &gameShell{cs: cs, frontend: ui.NewFrontend(modeMenuMap)}
 	defer func() { g.releaseAudio(); g.cs.Close() }()
-	if !reflect.DeepEqual(cs.roots, []string{good.Dir, base}) {
+	if !reflect.DeepEqual(cs.roots, []string{collides.Dir, good.Dir, base}) {
 		t.Fatalf("mounted roots = %v", cs.roots)
+	}
+	if features, err := content.CompileFeatures(cs.fs); err != nil || features[content.CanonicalKey("tree")].Metal != 10 {
+		t.Fatalf("the base tree lost its definition to a map package: %v", err)
 	}
 	if _, err := cs.fs.Stat("maps/good.ota"); err != nil {
 		t.Fatal(err)
@@ -144,10 +151,10 @@ func TestMapLibraryMountSkipsBadPackagesAndStillStarts(t *testing.T) {
 	for _, s := range cs.skippedMaps {
 		skipped = append(skipped, s.Dir)
 	}
-	if !reflect.DeepEqual(skipped, []string{bad.Dir, collides.Dir}) {
+	if !reflect.DeepEqual(skipped, []string{bad.Dir, broken.Dir}) {
 		t.Fatalf("skipped = %v", skipped)
 	}
-	for _, want := range []struct{ dir, reason string }{{bad.Dir, "non-map content"}, {collides.Dir, "changes an existing feature"}} {
+	for _, want := range []struct{ dir, reason string }{{bad.Dir, "non-map content"}, {broken.Dir, "missing from feature files"}} {
 		if !slices.ContainsFunc(cs.notes, func(note string) bool {
 			return strings.Contains(note, want.dir) && strings.Contains(note, want.reason)
 		}) {
@@ -159,7 +166,7 @@ func TestMapLibraryMountSkipsBadPackagesAndStillStarts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for logical, want := range map[string]string{"maps/good.ota": good.Dir, "maps/bad.ota": bad.Dir, "maps/collides.ota": collides.Dir} {
+	for logical, want := range map[string]string{"maps/good.ota": good.Dir, "maps/bad.ota": bad.Dir, "maps/collides.ota": collides.Dir, "maps/broken.ota": broken.Dir} {
 		if got := g.removableMapProvider(logical, installed); got == nil || got.Dir != want {
 			t.Fatalf("%s removal target = %+v, want %s", logical, got, want)
 		}
@@ -174,7 +181,7 @@ func TestMapLibraryMountSkipsBadPackagesAndStillStarts(t *testing.T) {
 	if _, err := os.Stat(bad.Dir); !os.IsNotExist(err) {
 		t.Fatalf("skipped package survived removal: %v", err)
 	}
-	if g.cs.mapSkipped(bad.Dir) != nil || g.cs.mapSkipped(collides.Dir) == nil || !slices.Contains(g.cs.roots, good.Dir) {
+	if g.cs.mapSkipped(bad.Dir) != nil || g.cs.mapSkipped(broken.Dir) == nil || !slices.Contains(g.cs.roots, good.Dir) {
 		t.Fatalf("remount after removal: roots %v skipped %+v", g.cs.roots, g.cs.skippedMaps)
 	}
 }

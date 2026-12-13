@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nanolathe-gg/nanolathe/internal/content"
 	"github.com/nanolathe-gg/nanolathe/internal/modlibrary"
 	"github.com/nanolathe-gg/nanolathe/vfs"
 )
@@ -88,7 +89,7 @@ func TestValidatorRefusesNonMapPayloads(t *testing.T) {
 					files = map[string][]byte{"map.ufo": hpi(t, files)}
 				}
 				root, meta := fixtureRoot(t, "map", "Map", files)
-				if err := Validator(nil, "maps/authored.ota")(root, meta); err == nil {
+				if err := Validator(nil, nil, "maps/authored.ota")(root, meta); err == nil {
 					t.Fatal("accepted forbidden payload")
 				}
 			})
@@ -120,19 +121,19 @@ func TestValidatorRequiresIdentityAndValidPairs(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			root, meta := fixtureRoot(t, "map", "Map", mapFiles())
 			tc.mutate(root, &meta)
-			if err := Validator(nil, "maps/authored.ota")(root, meta); err == nil {
+			if err := Validator(nil, nil, "maps/authored.ota")(root, meta); err == nil {
 				t.Fatal("accepted invalid map")
 			}
 		})
 	}
 	root, meta := fixtureRoot(t, "map", "Map", map[string][]byte{"map.ufo": hpi(t, mapFiles())})
-	if err := Validator(nil, "maps/authored.ota")(root, meta); err != nil {
+	if err := Validator(nil, nil, "maps/authored.ota")(root, meta); err != nil {
 		t.Fatal(err)
 	}
-	if err := Validator(nil, "")(root, meta); err == nil {
+	if err := Validator(nil, nil, "")(root, meta); err == nil {
 		t.Fatal("dependency accepted maps")
 	}
-	if err := Validator(nil, "maps/absent.ota")(root, meta); err == nil {
+	if err := Validator(nil, nil, "maps/absent.ota")(root, meta); err == nil {
 		t.Fatal("absent map accepted")
 	}
 }
@@ -141,35 +142,70 @@ func TestMapFeaturesResolveDependenciesAndPreserveBase(t *testing.T) {
 	base, _ := fixtureRoot(t, "base", "Base", map[string][]byte{"features/z/base.tdf": []byte("[tree]{metal=10;}")})
 	root, meta := fixtureRoot(t, "map", "Map", mapFiles())
 	writeFile(t, root, "maps/authored.tnt", terrain("tree"))
-	if err := Validator(nil, "maps/authored.ota")(root, meta); err == nil {
+	if err := Validator(nil, nil, "maps/authored.ota")(root, meta); err == nil {
 		t.Fatal("missing feature accepted")
 	}
-	if err := Validator([]string{base}, "maps/authored.ota")(root, meta); err != nil {
+	if err := Validator(nil, []string{base}, "maps/authored.ota")(root, meta); err != nil {
 		t.Fatal(err)
 	}
+	// A package may carry its own copy of a base feature under any file name:
+	// the base definition wins by name, so the package installs and mounts.
 	writeFile(t, root, "features/a/override.tdf", []byte("[tree]{metal=20;}"))
-	if err := ValidateRoots([]string{root}, []string{base}); err == nil {
-		t.Fatal("mount-time collision admitted")
+	if err := ValidateRoots([]string{root}, []string{base}); err != nil {
+		t.Fatalf("mount-time base name collision: %v", err)
 	}
-
-	if err := Validator([]string{base}, "maps/authored.ota")(root, meta); err == nil || !strings.Contains(err.Error(), "changes an existing feature") {
+	if err := Validator(nil, []string{base}, "maps/authored.ota")(root, meta); err != nil {
 		t.Fatalf("base name collision: %v", err)
 	}
-	// A later selected mod can introduce a collision absent at installation.
+	if got := stackFeatureMetal(t, []string{root}, []string{base}, "tree"); got != 10 {
+		t.Fatalf("base tree metal = %d, want the base definition's 10", got)
+	}
+	// A later selected mod that defines a package's feature takes it over.
 	other, _ := fixtureRoot(t, "other", "Other", map[string][]byte{"features/z/new.tdf": []byte("[new-feature]{metal=1;}")})
 	clean, _ := fixtureRoot(t, "clean", "Clean", map[string][]byte{"features/a/new.tdf": []byte("[new-feature]{metal=2;}")})
 	if err := ValidateRoots([]string{clean}, []string{base}); err != nil {
 		t.Fatal(err)
 	}
-	if err := ValidateRoots([]string{clean}, []string{base, other}); err == nil {
-		t.Fatal("new mod collision admitted")
+	if got := stackFeatureMetal(t, []string{clean}, []string{base}, "new-feature"); got != 2 {
+		t.Fatalf("package feature metal = %d, want its own 2", got)
+	}
+	if err := ValidateRoots([]string{clean}, []string{base, other}); err != nil {
+		t.Fatalf("new mod collision: %v", err)
+	}
+	if got := stackFeatureMetal(t, []string{clean}, []string{base, other}, "new-feature"); got != 1 {
+		t.Fatalf("mod feature metal = %d, want the mod definition's 1", got)
+	}
+	// A declared dependency is another package, so only file order would
+	// decide a shared name. Its definition must not be changed.
+	dependency, _ := fixtureRoot(t, "trees", "Trees", map[string][]byte{"features/z/pine.tdf": []byte("[pine]{metal=5;}")})
+	writeFile(t, root, "features/a/pine.tdf", []byte("[pine]{metal=6;}"))
+	if err := Validator([]string{dependency}, []string{base}, "maps/authored.ota")(root, meta); err == nil || !strings.Contains(err.Error(), "changes an existing feature") {
+		t.Fatalf("dependency name collision: %v", err)
 	}
 	// Same-path shadowing must leave the existing base feature in control.
 	os.RemoveAll(filepath.Join(root, "features"))
 	writeFile(t, root, "features/z/base.tdf", []byte("[tree]{metal=20;}"))
-	if err := Validator([]string{base}, "maps/authored.ota")(root, meta); err != nil {
+	if err := Validator(nil, []string{base}, "maps/authored.ota")(root, meta); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func stackFeatureMetal(t *testing.T, packages, base []string, name string) int32 {
+	t.Helper()
+	mounted, err := mountStack(packages, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mounted.Close()
+	features, err := compileFeatures(mounted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	def := features[content.CanonicalKey(name)]
+	if def == nil {
+		t.Fatalf("feature %s missing", name)
+	}
+	return int32(def.Metal)
 }
 
 func TestRootsAreOfflineDependencyFirstAndDoNotCreate(t *testing.T) {
@@ -186,11 +222,11 @@ func TestRootsAreOfflineDependencyFirstAndDoNotCreate(t *testing.T) {
 	}
 	mapRoot, _ := fixtureRoot(t, "map", "A Map", mapFiles())
 	dependency, _ := fixtureRoot(t, "features", "Z Features", map[string][]byte{"features/authored.tdf": []byte("[tree]{}")})
-	m, err := lib.InstallDirectory(mapRoot, modlibrary.InstallOptions{Validate: Validator(nil, "maps/authored.ota")})
+	m, err := lib.InstallDirectory(mapRoot, modlibrary.InstallOptions{Validate: Validator(nil, nil, "maps/authored.ota")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := lib.InstallDirectory(dependency, modlibrary.InstallOptions{Validate: Validator(nil, "")})
+	d, err := lib.InstallDirectory(dependency, modlibrary.InstallOptions{Validate: Validator(nil, nil, "")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +255,7 @@ func TestRootsIgnoreFileManagerClutter(t *testing.T) {
 		t.Fatal(err)
 	}
 	src, _ := fixtureRoot(t, "map", "A Map", mapFiles())
-	m, err := lib.InstallDirectory(src, modlibrary.InstallOptions{Validate: Validator(nil, "maps/authored.ota")})
+	m, err := lib.InstallDirectory(src, modlibrary.InstallOptions{Validate: Validator(nil, nil, "maps/authored.ota")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +275,7 @@ func TestRootsIgnoreFileManagerClutter(t *testing.T) {
 	for _, name := range []string{"Thumbs.db", "maps/._authored.ota"} {
 		staged, _ := fixtureRoot(t, "map", "A Map", mapFiles())
 		writeFile(t, staged, name, []byte("clutter"))
-		if err := Validator(nil, "maps/authored.ota")(staged, modlibrary.Metadata{Schema: 1, ID: "map", Name: "A Map", Version: "1"}); err == nil {
+		if err := Validator(nil, nil, "maps/authored.ota")(staged, modlibrary.Metadata{Schema: 1, ID: "map", Name: "A Map", Version: "1"}); err == nil {
 			t.Fatalf("installation admitted %s", name)
 		}
 	}
@@ -251,14 +287,16 @@ func TestSelectRootsSkipsOnlyFailingPackages(t *testing.T) {
 	base, _ := fixtureRoot(t, "base", "Base", map[string][]byte{"features/z/base.tdf": []byte("[tree]{metal=10;}")})
 	good, _ := fixtureRoot(t, "good", "Good", map[string][]byte{"features/m/good.tdf": []byte("[shrub]{metal=1;}")})
 	collides, _ := fixtureRoot(t, "collides", "Collides", map[string][]byte{"features/a/override.tdf": []byte("[tree]{metal=20;}")})
+	broken, _ := fixtureRoot(t, "broken", "Broken", map[string][]byte{"features/b/stump.tdf": []byte("[stump]{featuredead=absent;}")})
 	later, _ := fixtureRoot(t, "later", "Later", mapFiles())
 	if kept, skipped := SelectRoots([]string{good, later}, []string{base}); len(skipped) != 0 || !reflect.DeepEqual(kept, []string{good, later}) {
 		t.Fatalf("clean set: %v %+v", kept, skipped)
 	}
-	kept, skipped := SelectRoots([]string{good, collides, later}, []string{base})
-	if !reflect.DeepEqual(kept, []string{good, later}) || len(skipped) != 1 || skipped[0].Dir != collides ||
-		!strings.Contains(skipped[0].Err.Error(), "changes an existing feature") {
-		t.Fatalf("collision: kept %v skipped %+v", kept, skipped)
+	// A base name collision is not a failure: the base definition wins.
+	kept, skipped := SelectRoots([]string{good, collides, broken, later}, []string{base})
+	if !reflect.DeepEqual(kept, []string{good, collides, later}) || len(skipped) != 1 || skipped[0].Dir != broken ||
+		!strings.Contains(skipped[0].Err.Error(), "missing from feature files") {
+		t.Fatalf("broken package: kept %v skipped %+v", kept, skipped)
 	}
 	if kept, skipped := SelectRoots(nil, []string{base}); kept != nil || skipped != nil {
 		t.Fatalf("empty: %v %+v", kept, skipped)
@@ -289,7 +327,7 @@ func packageZIP(t *testing.T, files map[string][]byte) (string, modlibrary.Insta
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(buf.Bytes())
-	return file, modlibrary.InstallOptions{SHA256: hex.EncodeToString(sum[:]), Size: int64(buf.Len()), ExpectIdentity: &modlibrary.ExpectedIdentity{ID: "map", Version: "1"}, Replace: true, Validate: Validator(nil, "maps/authored.ota")}
+	return file, modlibrary.InstallOptions{SHA256: hex.EncodeToString(sum[:]), Size: int64(buf.Len()), ExpectIdentity: &modlibrary.ExpectedIdentity{ID: "map", Version: "1"}, Replace: true, Validate: Validator(nil, nil, "maps/authored.ota")}
 }
 
 func TestFailedMapReplacementPreservesInstalledBytes(t *testing.T) {
@@ -329,7 +367,7 @@ func TestValidatorChecksPlacedOTAAndReferencedTerrainFeatures(t *testing.T) {
 	unused := terrain("missing")
 	binary.LittleEndian.PutUint16(unused[67:], 0xffff)
 	writeFile(t, root, "maps/authored.tnt", unused)
-	if err := Validator(nil, "maps/authored.ota")(root, meta); err != nil {
+	if err := Validator(nil, nil, "maps/authored.ota")(root, meta); err != nil {
 		t.Fatalf("unused TNT record: %v", err)
 	}
 	for _, tc := range []struct {
@@ -344,7 +382,7 @@ func TestValidatorChecksPlacedOTAAndReferencedTerrainFeatures(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			writeFile(t, root, "maps/authored.ota", []byte("[GlobalHeader]{"+tc.schemas+"}"))
-			err := Validator(nil, "maps/authored.ota")(root, meta)
+			err := Validator(nil, nil, "maps/authored.ota")(root, meta)
 			if (err != nil) != tc.wantMissing {
 				t.Fatalf("validation = %v; want missing %v", err, tc.wantMissing)
 			}
@@ -354,7 +392,7 @@ func TestValidatorChecksPlacedOTAAndReferencedTerrainFeatures(t *testing.T) {
 		})
 	}
 	writeFile(t, root, "features/missing.tdf", []byte("[missing]{}"))
-	if err := Validator(nil, "maps/authored.ota")(root, meta); err != nil {
+	if err := Validator(nil, nil, "maps/authored.ota")(root, meta); err != nil {
 		t.Fatalf("supplied OTA feature: %v", err)
 	}
 }
@@ -367,19 +405,19 @@ func TestInstallValidatorIgnoresUnrelatedPackages(t *testing.T) {
 	dependency, _ := fixtureRoot(t, "rocks", "Rocks", map[string][]byte{"features/d/rock.tdf": []byte("[rock]{metal=3;}")})
 	root, meta := fixtureRoot(t, "map", "Map", mapFiles())
 	writeFile(t, root, "maps/authored.tnt", terrain("rock"))
-	if err := InstallValidator(nil, []string{other}, "maps/authored.ota")(root, meta); err == nil || !strings.Contains(err.Error(), "map feature is missing") {
+	if err := InstallValidator(nil, nil, []string{other}, "maps/authored.ota")(root, meta); err == nil || !strings.Contains(err.Error(), "map feature is missing") {
 		t.Fatalf("an unrelated installed package completed the map: %v", err)
 	}
-	if err := InstallValidator([]string{dependency}, []string{other}, "maps/authored.ota")(root, meta); err != nil {
+	if err := InstallValidator([]string{dependency}, nil, []string{other}, "maps/authored.ota")(root, meta); err != nil {
 		t.Fatalf("declared dependency: %v", err)
 	}
 	clean, cleanMeta := fixtureRoot(t, "clean", "Clean", mapFiles())
 	writeFile(t, clean, "features/a/pebble.tdf", []byte("[pebble]{metal=9;}"))
 	installed, _ := fixtureRoot(t, "installed", "Installed", map[string][]byte{"features/o/pebble.tdf": []byte("[pebble]{metal=3;}")})
-	if err := InstallValidator(nil, nil, "maps/authored.ota")(clean, cleanMeta); err != nil {
+	if err := InstallValidator(nil, nil, nil, "maps/authored.ota")(clean, cleanMeta); err != nil {
 		t.Fatal(err)
 	}
-	if err := InstallValidator(nil, []string{installed}, "maps/authored.ota")(clean, cleanMeta); err == nil || !strings.Contains(err.Error(), "changes an existing feature") {
+	if err := InstallValidator(nil, nil, []string{installed}, "maps/authored.ota")(clean, cleanMeta); err == nil || !strings.Contains(err.Error(), "changes an existing feature") {
 		t.Fatalf("changed an installed package's feature: %v", err)
 	}
 }
@@ -389,11 +427,11 @@ func TestInstallValidatorIgnoresUnrelatedPackages(t *testing.T) {
 func TestValidatorRefusesMapAlreadyInBase(t *testing.T) {
 	root, meta := fixtureRoot(t, "map", "Map", mapFiles())
 	base, _ := fixtureRoot(t, "base", "Base", map[string][]byte{"maps/Authored.OTA": []byte("[GlobalHeader]{[Schema 0]{type=Network 1;}}"), "maps/Authored.TNT": terrain("")})
-	if err := Validator([]string{base}, "maps/authored.ota")(root, meta); !errors.Is(err, ErrMapInInstall) {
+	if err := Validator(nil, []string{base}, "maps/authored.ota")(root, meta); !errors.Is(err, ErrMapInInstall) {
 		t.Fatalf("shadowed map: %v", err)
 	}
 	unrelated, _ := fixtureRoot(t, "base", "Base", map[string][]byte{"maps/other.ota": []byte("[GlobalHeader]{[Schema 0]{type=Network 1;}}"), "maps/other.tnt": terrain("")})
-	if err := Validator([]string{unrelated}, "maps/authored.ota")(root, meta); err != nil {
+	if err := Validator(nil, []string{unrelated}, "maps/authored.ota")(root, meta); err != nil {
 		t.Fatal(err)
 	}
 }

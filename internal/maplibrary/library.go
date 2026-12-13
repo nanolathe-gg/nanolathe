@@ -100,9 +100,11 @@ func scanRoots(root string) (dependencies, maps []string, skipped []Skipped, err
 // SelectRoots keeps the map roots that validate against the current base and
 // mod stack (ValidateRoots), in their given order, and reports the rest. The
 // usual case costs one validation. When the whole set fails, each root is
-// retried in order on top of the roots already kept, so a package that
-// collides with a later mod or base feature is left out alone instead of
-// unmounting every downloaded map or stopping the start.
+// retried in order on top of the roots already kept, so a package whose
+// features no longer compile with this stack is left out alone instead of
+// unmounting every downloaded map or stopping the start. A package that
+// redefines a base or mod feature still mounts: the base or mod definition
+// wins by name (docs/DESIGN_MODS_MUTATORS.md §5.6).
 func SelectRoots(mapRoots, baseAndModRoots []string) (kept []string, skipped []Skipped) {
 	if len(mapRoots) == 0 {
 		return nil, nil
@@ -122,27 +124,58 @@ func SelectRoots(mapRoots, baseAndModRoots []string) (kept []string, skipped []S
 }
 
 // ValidateRoots checks installed support against the current base/mod stack at
-// mount time. A later mod switch must not let a differently named downloaded
-// feature file take ownership of an existing feature. It does not decode TNTs.
+// mount time: the packages' features must compile with it. A base or mod
+// feature keeps its definition whatever a package's files are called, because
+// the feature compiler lets the base stack win by name. It does not decode
+// TNTs.
 func ValidateRoots(mapRoots, baseAndModRoots []string) error {
+	return validateRoots(mapRoots, nil, baseAndModRoots)
+}
+
+// validateRoots also refuses packages that would change a feature of
+// installedRoots, the other packages mounted beside them. Between two
+// packages only file order decides a shared name, so the install gate keeps
+// the installed one's definition.
+func validateRoots(mapRoots, installedRoots, baseAndModRoots []string) error {
 	if len(mapRoots) == 0 {
 		return nil
 	}
-	combined := vfs.New()
+	packages := append(append([]string(nil), mapRoots...), installedRoots...)
+	combined, err := mountStack(packages, baseAndModRoots)
+	if err != nil {
+		return diagnostic("mounting installed map support failed", "<map roots>", append(packages, baseAndModRoots...), err.Error())
+	}
 	defer combined.Close()
-	roots := append(append([]string(nil), mapRoots...), baseAndModRoots...)
-	if err := combined.MountGameDirectories(roots); err != nil {
-		return diagnostic("mounting installed map support failed", "<map roots>", roots, err.Error())
+	features, err := compileFeatures(combined)
+	if err != nil {
+		return err
 	}
-	var features map[string]*content.FeatureDef
-	if _, err := combined.Stat("features"); err == nil {
-		var err error
-		features, err = content.CompileFeatures(combined)
-		if err != nil {
-			return err
-		}
+	return preserveInstalledFeatures(installedRoots, baseAndModRoots, features)
+}
+
+// mountStack mounts package roots below the base stack the way the game
+// does, marked as supplementary so base and mod features win by name.
+func mountStack(packageRoots, baseRoots []string) (*vfs.FS, error) {
+	roots := make([]vfs.GameRoot, 0, len(packageRoots)+len(baseRoots))
+	for _, dir := range packageRoots {
+		roots = append(roots, vfs.GameRoot{Dir: dir, Supplement: true})
 	}
-	return preserveBaseFeatures(baseAndModRoots, features)
+	for _, dir := range baseRoots {
+		roots = append(roots, vfs.GameRoot{Dir: dir})
+	}
+	mounted := vfs.New()
+	if err := mounted.MountGameRoots(roots); err != nil {
+		mounted.Close()
+		return nil, err
+	}
+	return mounted, nil
+}
+
+func compileFeatures(mounted *vfs.FS) (map[string]*content.FeatureDef, error) {
+	if _, err := mounted.Stat("features"); err != nil {
+		return nil, nil
+	}
+	return content.CompileFeatures(mounted)
 }
 
 func diagnostic(what, logical string, providers []string, expected string) error {
@@ -168,14 +201,14 @@ func within(root, name string) bool {
 }
 
 // InstallValidator is the catalogue install gate. Features resolve only from
-// requiredRoots: the base install, the selected mod and the package's own
-// declared dependencies. Other installed map packages never complete a
-// package, which would lose those features when that package is removed; they
-// are installedRoots, whose existing feature definitions the package must not
-// change (docs/DESIGN_MODS_MUTATORS.md §5.6).
-func InstallValidator(requiredRoots, installedRoots []string, mapPath string) func(string, modlibrary.Metadata) error {
-	closure := Validator(requiredRoots, mapPath)
-	others := append(append([]string(nil), installedRoots...), requiredRoots...)
+// baseRoots, the base install and the selected mod, and dependencyRoots, the
+// package's own declared dependencies. Other installed map packages never
+// complete a package, which would lose those features when that package is
+// removed; they are installedRoots, whose existing feature definitions the
+// package must not change (docs/DESIGN_MODS_MUTATORS.md §5.6).
+func InstallValidator(dependencyRoots, baseRoots, installedRoots []string, mapPath string) func(string, modlibrary.Metadata) error {
+	closure := Validator(dependencyRoots, baseRoots, mapPath)
+	others := append(append([]string(nil), installedRoots...), dependencyRoots...)
 	return func(root string, meta modlibrary.Metadata) error {
 		if err := closure(root, meta); err != nil {
 			return err
@@ -183,7 +216,7 @@ func InstallValidator(requiredRoots, installedRoots []string, mapPath string) fu
 		if len(installedRoots) == 0 {
 			return nil
 		}
-		return ValidateRoots([]string{root}, others)
+		return validateRoots([]string{root}, others, baseRoots)
 	}
 }
 
@@ -191,8 +224,14 @@ func InstallValidator(requiredRoots, installedRoots []string, mapPath string) fu
 // assets. mapPath names the catalogue's OTA, or is empty for a dependency.
 // Every terrain pair is parsed from staging, before base roots are mounted, so
 // a good existing map cannot conceal a broken downloaded replacement. A map
-// path that baseRoots already supply is refused with ErrMapInInstall.
-func Validator(baseRoots []string, mapPath string) func(string, modlibrary.Metadata) error {
+// path that the other roots already supply is refused with ErrMapInInstall.
+//
+// dependencyRoots are the package's declared dependency packages and
+// baseRoots the base install and selected mod. A feature that baseRoots
+// define keeps that definition by name, so a package may carry its own copy
+// of one; a feature of a dependency must not be changed.
+func Validator(dependencyRoots, baseRoots []string, mapPath string) func(string, modlibrary.Metadata) error {
+	dependencies := append([]string(nil), dependencyRoots...)
 	base := append([]string(nil), baseRoots...)
 	return func(root string, meta modlibrary.Metadata) error {
 		if err := identityOnly(root, meta); err != nil {
@@ -218,22 +257,19 @@ func Validator(baseRoots []string, mapPath string) func(string, modlibrary.Metad
 				return diagnostic("catalogue map is absent", mapPath, staged.ProviderIDs(), "the named OTA/TNT pair in this package")
 			}
 		}
-		// These are ordinary roots, with the existing installation winning any
-		// same-path support resource. The compiled feature loader owns successor
+		// The existing installation wins any same-path support resource and
+		// any same-name feature. The compiled feature loader owns successor
 		// linking and feature-name interpretation; no map-specific rules are added.
-		combined := vfs.New()
+		combined, err := mountStack(append([]string{root}, dependencies...), base)
+		if err != nil {
+			return diagnostic("mounting map support failed", root, append(dependencies, base...), err.Error())
+		}
 		defer combined.Close()
-		if err := combined.MountGameDirectories(append([]string{root}, base...)); err != nil {
-			return diagnostic("mounting map support failed", root, base, err.Error())
+		features, err := compileFeatures(combined)
+		if err != nil {
+			return err
 		}
-		var features map[string]*content.FeatureDef
-		if _, err := combined.Stat("features"); err == nil {
-			features, err = content.CompileFeatures(combined)
-			if err != nil {
-				return err
-			}
-		}
-		if err := preserveBaseFeatures(base, features); err != nil {
+		if err := preserveInstalledFeatures(dependencies, base, features); err != nil {
 			return err
 		}
 		// The base stack wins a shared logical path, so a map it already
@@ -425,19 +461,21 @@ func inspect(root string, tolerateClutter bool) (*vfs.FS, []string, error) {
 	return mounted, paths, nil
 }
 
-// Feature identity is independent of its source filename. Compare the compiled
-// base records too: precedence of two files cannot protect a feature redefined
-// in a differently named, earlier-sorting file (§5.6).
-func preserveBaseFeatures(roots []string, combined map[string]*content.FeatureDef) error {
-	base := vfs.New()
-	defer base.Close()
-	if err := base.MountGameDirectories(roots); err != nil {
-		return err
-	}
-	if _, err := base.Stat("features"); err != nil {
+// Feature identity is independent of its source filename, and between two
+// packages the earlier-sorting file takes a shared name. Compare the compiled
+// records of the installed packages, over the base stack they mount on, with
+// the combined result: a new package must leave each of them unchanged
+// (§5.6). Base and mod features need no check here, since they win by name.
+func preserveInstalledFeatures(installedRoots, baseRoots []string, combined map[string]*content.FeatureDef) error {
+	if len(installedRoots) == 0 {
 		return nil
 	}
-	features, err := content.CompileFeatures(base)
+	base, err := mountStack(installedRoots, baseRoots)
+	if err != nil {
+		return err
+	}
+	defer base.Close()
+	features, err := compileFeatures(base)
 	if err != nil {
 		return err
 	}
@@ -449,7 +487,7 @@ func preserveBaseFeatures(roots []string, combined map[string]*content.FeatureDe
 	for _, name := range names {
 		existing, got := features[name], combined[name]
 		if got == nil || !reflect.DeepEqual(featureValue(existing), featureValue(got)) {
-			return diagnostic("map support changes an existing feature", name, base.ProviderIDs(), "base feature definitions unchanged")
+			return diagnostic("map support changes an existing feature", name, base.ProviderIDs(), "installed map feature definitions unchanged")
 		}
 	}
 	return nil

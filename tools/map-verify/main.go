@@ -98,8 +98,9 @@ func run(manifestPath, archives, base, mod string) error {
 			continue
 		}
 		// A dependency is admitted by the same validator with no map path: it
-		// must carry support assets only and must not redefine a base feature.
-		if err := maplibrary.Validator([]string{base}, "")(dir, meta); err != nil {
+		// must carry support assets only. A base feature it redefines keeps
+		// the base definition by name.
+		if err := maplibrary.Validator(nil, []string{base}, "")(dir, meta); err != nil {
 			fmt.Printf("FAIL %-24s %v\n", dep.ID, err)
 			failed++
 			continue
@@ -130,7 +131,7 @@ func run(manifestPath, archives, base, mod string) error {
 			failed++
 			continue
 		}
-		roots := append([]string(nil), required...)
+		var depRoots []string
 		missing := false
 		for _, id := range entry.Requires {
 			depDir, ok := deps[id]
@@ -140,12 +141,12 @@ func run(manifestPath, archives, base, mod string) error {
 				missing = true
 				break
 			}
-			roots = append(roots, depDir)
+			depRoots = append(depRoots, depDir)
 		}
 		if missing {
 			continue
 		}
-		if err := maplibrary.Validator(roots, entry.Map)(dir, meta); err != nil {
+		if err := maplibrary.Validator(depRoots, required, entry.Map)(dir, meta); err != nil {
 			fmt.Printf("FAIL %-24s %v\n", entry.ID, err)
 			failed++
 			continue

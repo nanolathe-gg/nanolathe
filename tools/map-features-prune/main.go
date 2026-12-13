@@ -1,7 +1,9 @@
 // map-features-prune prepares a map or dependency root for packaging under
 // the engine's map-admission policy: a package may add feature definitions,
-// but it may not change one the base install already defines
-// (docs/DESIGN_MODS_MUTATORS.md §5.6; maplibrary's preserveBaseFeatures).
+// but it may not change one a dependency package already defines
+// (docs/DESIGN_MODS_MUTATORS.md §5.6; maplibrary's
+// preserveInstalledFeatures). A definition the base install also has needs no
+// pruning: the base definition wins by name.
 //
 // The tool asks the engine's own validator which definition collides, removes
 // exactly that section from the root's TDFs, and repeats until the root is
@@ -71,10 +73,9 @@ func prune(base, root, mapPath string, deps []string) ([][2]string, error) {
 		}
 		defer os.Remove(metaPath)
 	}
-	required := append(append([]string(nil), deps...), base)
 	var removed [][2]string
 	for attempt := 0; attempt < 64; attempt++ {
-		err := maplibrary.Validator(required, mapPath)(root, meta)
+		err := maplibrary.Validator(deps, []string{base}, mapPath)(root, meta)
 		if err == nil {
 			return removed, nil
 		}
