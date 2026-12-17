@@ -121,9 +121,11 @@ func (g *gameShell) applySettings(s settings.Settings) {
 	g.switchAlt = s.SwitchAltEnabled()
 	g.clockVisible = s.ClockEnabled()
 	// The configured per-player unit limit rides on the setup record into
-	// battle entry, where it sizes the unit pool [05 R-SHARE-01 §7]. No
-	// screen edits it: retail reads it from the profile file, and the
-	// skirmish lobby has no gadget for it [08 R-SKIR-01 §6].
+	// skirmish battle entry, where it sizes the unit pool [05 R-SHARE-01 §7];
+	// a campaign mission sizes its pool from its own `maxunits` instead.
+	// Retail reads the limit from the profile file and its skirmish lobby has
+	// no gadget for it [08 R-SKIR-01 §6]; here the Nanolathe screen's Unit
+	// limit card edits it.
 	g.savedUnitLimit = s.UnitLimit
 	g.setup.UnitLimit = s.ConfiguredUnitLimit()
 	if g.opts.UnitLimit != 0 {

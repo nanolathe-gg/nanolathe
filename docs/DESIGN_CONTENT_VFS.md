@@ -808,8 +808,10 @@ with the reason and the resolution. None is a compatibility flag: there is one
 behaviour.
 
 * **Configured skirmish unit limit (user-requested policy).** Default 1000
-  per player instead of retail's 250, configurable without a UI gadget via
-  top-level JSON `unitLimit` or `--unit-limit`. Both desktop entry (including
+  per player instead of retail's 250, configurable from the Nanolathe
+  screen's Unit limit card, top-level JSON `unitLimit` or `--unit-limit`. The
+  card names its scope: skirmish, Survival and the online rooms the player
+  hosts, never a campaign mission. Both desktop entry (including
   direct `--map`, captures and `--headless`) and the displayless command accept
   the override. Precedence is explicit CLI, saved setting, a feature table's
   `UnitLimit` (outside Strict 3.1; DESIGN_COMMUNITY_PATCH §4.1), default. The

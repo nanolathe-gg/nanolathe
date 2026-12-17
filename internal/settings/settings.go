@@ -605,9 +605,10 @@ type Settings struct {
 	DamageBars int `json:"damagebars"`
 	// UnitLimit is the configured per-player unit limit, the profile file's
 	// `[Preferences] UnitLimit` [02 "Unit limit"][08 R-SKIR-01 §6]. It sizes
-	// the unit pool at skirmish battle entry [05 R-SHARE-01 §7]. No screen
-	// edits it — retail's skirmish lobby has no gadget for it — so it reaches
-	// the session unchanged from whatever the file holds.
+	// the unit pool at skirmish battle entry [05 R-SHARE-01 §7]; a campaign
+	// mission keeps its own `maxunits`. Retail's skirmish lobby has no gadget
+	// for it; the Nanolathe screen's Unit limit card edits it, and the stored
+	// value reaches the session unchanged.
 	//
 	// Zero means the player chose none: the file omits the key, battle entry
 	// takes a feature table's limit where one applies and DefaultUnitLimit
