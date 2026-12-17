@@ -302,9 +302,13 @@ func (s *System) syncCarriedUnit(w *units.World, cargo *units.Unit) {
 	cargo.X, cargo.Y, cargo.Z = hangX, hangY, hangZ
 	if cargo.Def != nil && cargo.Def.Floater {
 		if s.Terrain != nil {
-			// max(hang.y, (waterline*65535 + seaLevel)<<16)
-			// [04 R-FAC-02 §2][04 R-AIR-01 §9].
-			floatY := numeric.Fixed((int64(cargo.Def.Waterline)*65535 + int64(s.Terrain.SeaLevel)) << 16)
+			// max(hang.y, deck) [04 R-FAC-02 §2]. Retail evaluates the deck
+			// as (waterline*65535 + seaLevel) << 16 in wrapping 32-bit
+			// arithmetic, which for its byte operands is exactly
+			// (seaLevel - waterline) << 16 [04 R-MOV-01 §9], the height a
+			// free floater rests at. The literal form in 64 bits put a
+			// carried floater with any waterline 65535 units up (#225).
+			floatY := numeric.Fixed((int64(s.Terrain.SeaLevel) - int64(cargo.Def.Waterline)) << 16)
 			if cargo.Y < floatY {
 				cargo.Y = floatY
 			}
