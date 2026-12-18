@@ -271,11 +271,11 @@ func (s *nlScreen) gameCards() []nlCard {
 				if d.unitLimit == 0 {
 					limit, source := s.shell().effectiveUnitLimit()
 					if source != "" {
-						return fmt.Sprintf("The most units each player may have. Auto uses %d, set by %s.", limit, source)
+						return fmt.Sprintf("The most units each player may have in skirmish, Survival and online rooms you host. Auto uses %d, set by %s. Campaign missions keep their own limit.", limit, source)
 					}
-					return fmt.Sprintf("The most units each player may have. Auto uses %d.", settings.DefaultUnitLimit)
+					return fmt.Sprintf("The most units each player may have in skirmish, Survival and online rooms you host. Auto uses %d. Campaign missions keep their own limit.", settings.DefaultUnitLimit)
 				}
-				return "The most units each player may have. Your choice wins over a mod's own limit."
+				return "The most units each player may have in skirmish, Survival and online rooms you host. Your choice wins over a mod's own limit. Campaign missions keep their own limit."
 			},
 			scene: func(*nlDraft, int) string { return "armor" },
 		},
