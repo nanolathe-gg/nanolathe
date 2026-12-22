@@ -522,6 +522,8 @@ var pendingContentReload *contentReloadRequest
 type shellHost struct{ shell *gameShell }
 
 func (h *shellHost) step(delta float64, cl *client.Client) {
+	// Only this window loop presents frames between steps (loadgame.go).
+	h.shell.presentsDialogLoads = true
 	h.shell.step(delta, cl)
 	if pendingContentReload != nil {
 		request := *pendingContentReload

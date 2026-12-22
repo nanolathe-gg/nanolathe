@@ -328,6 +328,11 @@ type gameShell struct {
 	loading *loadingState
 	// loadingReturn is the screen a failed load falls back to.
 	loadingReturn shellMode
+	// pendingDialogLoad is a load the save dialog committed that waits for
+	// its loading picture to be presented; presentsDialogLoads is set by the
+	// windowed host, the one caller with frames to present (loadgame.go).
+	pendingDialogLoad   *pendingDialogLoad
+	presentsDialogLoads bool
 	// quickKeyPreclearDisabled starts false, so every window build clears
 	// button keys until the first successful loading-to-battle hand-off.
 	// Nothing restores it when a battle returns to the frontend
@@ -1119,6 +1124,9 @@ func (g *gameShell) step(delta float64, cl *client.Client) {
 		return
 	}
 	g.serviceSaveSlots()
+	if g.servicePendingDialogLoad() {
+		return
+	}
 	if g.startupMoviePending {
 		g.startupMoviePending = false
 		reportRetailMessageError(g.startMovie(cl, startupMoviePath, false))
@@ -1543,4 +1551,5 @@ func (g *gameShell) draw(c *client.Client, _ client.UIFrame) {
 	}
 	g.drawRetailPanel(c)
 	g.drawRetailModal(c)
+	g.drawPendingDialogLoad(c)
 }

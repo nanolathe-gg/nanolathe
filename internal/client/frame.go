@@ -408,15 +408,16 @@ func (c *Client) drawInterface(cur *frame.Frame) {
 		resources = c.nextDisplayedResources()
 	}
 	presented := UIFrame{Committed: cur, Resources: resources}
-	if c.uiStage != nil {
-		c.uiStage.DrawUI(c, presented)
-	}
 	// The battle composer owns the column, including paused frames. Menus
 	// and briefings have no committed battle frame; ENDMSN owns a separate
 	// result surface after the battle ends [07 R-HUD-03 §14.3].
-	if cur != nil && !cur.Result.Ended {
-		c.drawMessageLines()
+	c.messageColumnPending = cur != nil && !cur.Result.Ended
+	if c.uiStage != nil {
+		c.uiStage.DrawUI(c, presented)
 	}
+	// A stage that composes no battle windows leaves the column to this
+	// fallback, above its pixels.
+	c.DrawMessageColumn()
 	if overlay, ok := c.uiStage.(UIOverlayStage); ok {
 		overlay.DrawUIOverlay(c, presented)
 	}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/nanolathe-gg/nanolathe/formats"
@@ -201,7 +202,7 @@ func (g *gameShell) refreshSaveLoadPanel() {
 		return
 	}
 	panel := saveLoadPanel
-	for _, name := range []string{"GAMES", "LOAD", "CANCEL", "SLIDER", "GAMENAME", "DELETE", "SaveGame", "LoadGame", "TITLE"} {
+	for _, name := range []string{"GAMES", "LOAD", "CANCEL", "GAMENAME", "DELETE", "SaveGame", "LoadGame", "TITLE"} {
 		panel.SetActive(name, true)
 	}
 	for _, name := range saveLoadUI.HiddenControls() {
@@ -497,12 +498,75 @@ func (g *gameShell) commitSaveLoadLoad() {
 	// The load arm's cue follows its disc gates, which this build has no
 	// backend for, and precedes the restore [08 R-SAVE-02 §1].
 	g.playMenuCue(cueSaveLoadCommit)
+	// The windowed host puts the loading picture on screen first; the restore
+	// then runs at the next step (servicePendingDialogLoad).
+	if g.presentsDialogLoads {
+		g.pendingDialogLoad = &pendingDialogLoad{path: entry.Path}
+		return
+	}
+	g.finishSaveLoadLoad(entry.Path)
+}
+
+// pendingDialogLoad is a load the dialog has committed and not yet run.
+// `LOADGAME`'s `LOAD` reaches the battle through the loading screen
+// [07 R-FE-01 §8]. The restore runs to completion on the render thread, so
+// nothing can be painted while it works: the loading picture is presented
+// first, with its bars at rest, and the restore starts at the step after the
+// frame that showed it (issue #232). Moving bars would need the restore on
+// the loader goroutine, as a fresh battle has.
+type pendingDialogLoad struct {
+	path string
+	// presented is set by the draw that painted the picture. A pre-recorded
+	// frame may set it from the recorder's goroutine, hence the atomic.
+	presented atomic.Bool
+	bars      loadingState
+}
+
+// servicePendingDialogLoad runs a committed dialog load once its loading
+// picture has been presented. It reports true while the picture has yet to
+// reach the screen, when the step must not run anything else: the dialog
+// under the picture takes no input.
+func (g *gameShell) servicePendingDialogLoad() bool {
+	p := g.pendingDialogLoad
+	if p == nil {
+		return false
+	}
+	if !p.presented.Load() {
+		return true
+	}
+	g.pendingDialogLoad = nil
+	g.finishSaveLoadLoad(p.path)
+	return false
+}
+
+// drawPendingDialogLoad covers the surface with the loading screen while a
+// dialog load waits to run. The authored picture is 640x480 and never scaled
+// [07 "The loading screen"]; over a larger battle surface it is centred on
+// palette index 0 rather than resizing a window the load may yet hand back
+// to the battle it was raised from.
+func (g *gameShell) drawPendingDialogLoad(c *client.Client) {
+	if g == nil || c == nil || g.pendingDialogLoad == nil {
+		return
+	}
+	p := g.pendingDialogLoad
+	w, h := c.Size()
+	ox, oy := (w-retailScreenW)/2, (h-retailScreenH)/2
+	c.UIFillRect(0, 0, w, h, 0)
+	if g.assets != nil && g.assets.loading != nil {
+		c.UIBlitPCX(g.assets.loading, ox, oy)
+	}
+	g.drawLoadingBars(c, &p.bars, ox, oy)
+	p.presented.Store(true)
+}
+
+// finishSaveLoadLoad restores the bank at path and closes the dialog.
+func (g *gameShell) finishSaveLoadLoad(path string) {
 	// Keep the selected row and dialog buffers through detached preparation:
 	// a preflight refusal returns to this load screen [08 R-SAVE-02 §2].
-	if err := g.loadRetailSavePath(entry.Path); err != nil {
+	if err := g.loadRetailSavePath(path); err != nil {
 		// A sidecar's refusal (a mod that is not installed, say) says what
 		// to do; every other failure is retail's verbatim message.
-		fmt.Fprintf(os.Stderr, "nanolathe: loading %s: %v\n", entry.Path, err)
+		fmt.Fprintf(os.Stderr, "nanolathe: loading %s: %v\n", path, err)
 		reportRetailMessageError(g.showRetailMessage(loadFailureMessage(err)))
 		return
 	}

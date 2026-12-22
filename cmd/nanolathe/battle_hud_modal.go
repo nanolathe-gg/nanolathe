@@ -104,6 +104,7 @@ func (h *retailBattleHUD) drawFrontendDialog(c *client.Client, b *battleSession)
 		g.drawRetailWindow(c, g.panelMode(saveLoadPanel), saveLoadPanel)
 	}
 	g.drawRetailModal(c)
+	g.drawPendingDialogLoad(c)
 }
 
 // battleSessionKind is doc 08's session-kind word for the running battle: 1

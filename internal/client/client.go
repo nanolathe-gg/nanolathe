@@ -270,6 +270,9 @@ type Client struct {
 	prepareBattlePresentation func()
 	cam                       *camera.Camera
 	fnt                       *formats.FNT
+	// messageColumnPending is set for a frame whose message column has not
+	// been painted yet (DrawMessageColumn).
+	messageColumnPending bool
 	// messageFNT is the primary COMIX face selected by the later message pass;
 	// the group-digit walk retains the side font in fnt [07 R-HUD-03 §14.4]
 	// [03 R-FX-01 §6A]. It sets the column's line height and is what the text

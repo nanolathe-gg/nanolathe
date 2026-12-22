@@ -72,3 +72,52 @@ func TestLoadRefusalRetainsSelectedDialog(t *testing.T) {
 		})
 	}
 }
+
+// The list fill owns the scrollbar: a list that fits its box shows none, and
+// selecting another row must not bring it back [07 R-FE-01 §8] (issue #232).
+func TestLoadDialogSelectionKeepsAnUnneededScrollbarHidden(t *testing.T) {
+	resetSaveLoadScreenState(t)
+	shell, dir := retailShellForTest(t)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"first", "second"} {
+		summary := save.Summary{Description: name, Gametype: 1, BetweenMissions: 1, Mission: "m", Side: 1, Players: 1}
+		if err := session.WriteRetailContinuationSave(session.RetailSavePath(dir, name), summary); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := shell.openSaveLoadScreen(loadScreenMode, saveLoadFromFrontend); err != nil {
+		t.Fatal(err)
+	}
+	bar := saveLoadPanel.Index("SLIDER")
+	if bar < 0 {
+		t.Skip("authored load dialog has no SLIDER")
+	}
+	if saveLoadPanel.ActiveAt(bar) {
+		t.Fatal("two saves opened with a scrollbar")
+	}
+	shell.selectSaveLoadRow(1)
+	if saveLoadPanel.ActiveAt(bar) {
+		t.Fatal("selecting another save showed the scrollbar")
+	}
+}
+
+// A dialog load under the windowed host waits behind its loading picture:
+// the restore blocks the render thread, so the step holds until a draw has
+// painted the picture [07 R-FE-01 §8] (issue #232).
+func TestDialogLoadWaitsForItsLoadingPicture(t *testing.T) {
+	cl, err := client.New(client.Options{Buffer: &frame.Buffer{}, Width: 800, Height: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shell := &gameShell{pendingDialogLoad: &pendingDialogLoad{path: "unused"}}
+	pending := shell.pendingDialogLoad
+	if !shell.servicePendingDialogLoad() || shell.pendingDialogLoad != pending {
+		t.Fatal("the load ran before its picture was presented")
+	}
+	shell.drawPendingDialogLoad(cl)
+	if !pending.presented.Load() {
+		t.Fatal("drawing the picture did not release the load")
+	}
+}
