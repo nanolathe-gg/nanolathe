@@ -160,11 +160,14 @@ func installedSHA(t *testing.T, lib *modlibrary.Library, id string) string {
 	return mod.Receipt.SHA256
 }
 
-func TestMapCatalogueReportsFeatureConflictAcrossFilters(t *testing.T) {
+func TestMapCatalogueReportsDependencyFailureAcrossFilters(t *testing.T) {
 	g, lib, base := mapUpdateShell(t)
 	f := newMapCatalogueFixture(t)
 	dep := f.publish("conflict-features", "features.zip", "", nil, map[string][]byte{
 		"features/a/conflict.tdf": []byte("[base-tree]{metal=22;}"),
+		// A base name is no conflict; a dependency that carries a map is refused.
+		"maps/stray.ota": []byte(`[GlobalHeader]{[Schema 0]{Type=Network 1;}}`),
+		"maps/stray.tnt": updateFixtureTerrain(""),
 	})
 	entry := f.publish("conflict-map", "conflict.zip", "maps/conflict.ota", []string{dep.ID}, map[string][]byte{
 		"maps/conflict.ota": []byte(`[GlobalHeader]{[Schema 0]{Type=Network 1;}}`),
@@ -208,7 +211,7 @@ func TestMapCatalogueReportsFeatureConflictAcrossFilters(t *testing.T) {
 		t.Helper()
 		for name, want := range map[string]string{
 			"MAPFAILURETITLE":  "Could not install Fixture Islands",
-			"MAPFAILUREREASON": "map support changes an existing feature (base-tree)",
+			"MAPFAILUREREASON": "map dependency contains maps (maps/stray.ota)",
 			"MAPFAILUREHINT":   "See terminal log",
 		} {
 			if got := panel.TextOf(name); got != want {
@@ -239,10 +242,9 @@ func TestMapCatalogueReportsFeatureConflictAcrossFilters(t *testing.T) {
 	for _, want := range []string{
 		`could not install map "Fixture Islands" (conflict-map@1)`,
 		"installing map package conflict-features@1",
-		"map support changes an existing feature: logical path base-tree",
+		"map dependency contains maps: logical path maps/stray.ota",
 		"providers searched [",
-		base,
-		"expected base feature definitions unchanged",
+		"expected support assets only",
 	} {
 		if strings.Count(diagnostic, want) != 1 {
 			t.Errorf("expected %q once in stderr, got %q", want, diagnostic)

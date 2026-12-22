@@ -32,6 +32,9 @@ type Provenance struct {
 	Priority     int
 	MountOrder   int
 	Compression  string
+	// Supplement marks a provider of a GameRoot mounted as supplementary
+	// content, such as a downloaded map package (GameRoot.Supplement).
+	Supplement bool
 }
 
 // ProviderID returns the portable identity of the winning provider: the
@@ -461,6 +464,11 @@ type GameRoot struct {
 	Extra       []string
 	ExtraLayout func(full string) Layout
 	ExtraTier   func(full string) (tier MountTier, ok bool)
+	// Supplement marks every provider of this root as supplementary content
+	// (Provenance.Supplement). Lookup precedence is unchanged; a consumer
+	// that resolves records by name, not by path, uses the mark to let the
+	// other roots' records win (content.CompileFeatures).
+	Supplement bool
 }
 
 // MountGameRoots is MountGameDirectories for roots that may admit only some
@@ -471,8 +479,16 @@ func (f *FS) MountGameRoots(roots []GameRoot) error {
 	plan := DefaultRetailMountPlan()
 	span := int(max(plan.HPI, plan.UFO, plan.CCX, plan.GP3, plan.Loose)) * 10
 	for i, root := range roots {
+		first := f.nextOrder
 		if err := f.mountGameDirectoryFiltered(root.Dir, plan, i*span, root.Archives, !root.NoLoose, root.Extra, root.ExtraLayout, root.ExtraTier); err != nil {
 			return fmt.Errorf("mounting root %q: %w", root.Dir, err)
+		}
+		if root.Supplement {
+			for _, mount := range f.mounts {
+				if marker, ok := mount.provider.(interface{ markSupplement() }); ok && mount.order >= first {
+					marker.markSupplement()
+				}
+			}
 		}
 	}
 	return nil
@@ -988,6 +1004,15 @@ func newLooseProvider(root string, priority, order int) (*looseProvider, error) 
 		return nil, err
 	}
 	return p, nil
+}
+
+func (p *looseProvider) markSupplement() {
+	for _, entry := range p.entries {
+		entry.info.Source.Supplement = true
+	}
+	for i := range p.indexedEntries {
+		p.indexedEntries[i].Source.Supplement = true
+	}
 }
 
 func (p *looseProvider) indexDir(dirname, parent string, priority, order int) error {

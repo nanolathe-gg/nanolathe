@@ -250,7 +250,10 @@ func mountContent(opts Options, baseRoots []string, selection modSelection) (*co
 	roots = append(mapRoots, roots...)
 	gameRoots := make([]vfs.GameRoot, len(roots))
 	for i, root := range roots {
-		gameRoots[i] = vfs.GameRoot{Dir: root}
+		// Downloaded map packages are supplementary: a feature the base
+		// install or the mod defines keeps that definition by name
+		// (docs/DESIGN_MODS_MUTATORS.md §5.6).
+		gameRoots[i] = vfs.GameRoot{Dir: root, Supplement: i < mapRootsCount}
 	}
 	gameRoots[mapRootsCount].Extra = addonExtras(addons.mounted)
 	gameRoots[mapRootsCount].ExtraLayout = addonExtraLayout(profile.Layout(), addons.factions, addons.models)
