@@ -3055,7 +3055,7 @@ per tick:
 hang     = factory.xyz + locate(factory, hangPiece)     # [R-REV-02] locator,
                                                          # the state-2 target formula
 if product definition is a floater (capability bit 19):
-        hang.y = max(hang.y, (waterline·65535 + seaLevel) << 16)   # [R-AIR-01 §9]
+        hang.y = max(hang.y, (seaLevel − waterline) << 16)      # [R-MOV-01 §9]
 carriedPositionSetter(product, hang, mover.mode)         # [R-COLL-01 §4]
 product.roll    = factory.roll    + a[0](hangPiece)      # 16-bit wrapping adds
 product.heading = factory.heading + a[1](hangPiece)
