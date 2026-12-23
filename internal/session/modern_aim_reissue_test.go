@@ -51,12 +51,12 @@ func TestOrderSlotVerbsDropAimOnlyUnderModern(t *testing.T) {
 }
 
 // A battle load applies the bound rule set's answer to a request saved
-// unanswered: Modern drops it so the slot aims again, while Strict and
-// Community restore it pending as retail does [08 R-SAVE-WEAPON-01].
+// unanswered: Community and Modern drop it so the slot aims again, while Strict
+// restores it pending as retail does [08 R-SAVE-WEAPON-01].
 // Nanolathe Modern policy: DESIGN_UNITS_ORDERS_COB "Modern aim re-issue".
-func TestRetailRestoreDropsUnansweredAimOnlyUnderModern(t *testing.T) {
+func TestRetailRestoreDropsUnansweredAimExceptUnderStrict(t *testing.T) {
 	for _, set := range reservedRuleSets() {
-		_, modern := set.Combat.(*combat.ModernRules)
+		_, strict := set.Combat.(combat.StrictRules)
 		s, ids := newRestoreCoreFixture(t, 1)
 		s.Combat = &combat.Service{}
 		s.bindRuleServices(set)
@@ -73,8 +73,8 @@ func TestRetailRestoreDropsUnansweredAimOnlyUnderModern(t *testing.T) {
 			t.Fatalf("%s: %v", set.Name, err)
 		}
 		slot := s.Units.Unit(ids[0].handle).SlotAt(0)
-		if slot.Aim.IssueBit == modern || (slot.Flags&units.SlotFlagAimLatch == 0) != modern {
-			t.Fatalf("%s: restored request held=%t, want %t", set.Name, slot.Aim.IssueBit, !modern)
+		if slot.Aim.IssueBit != strict || (slot.Flags&units.SlotFlagAimLatch != 0) != strict {
+			t.Fatalf("%s: restored request held=%t, want %t", set.Name, slot.Aim.IssueBit, strict)
 		}
 	}
 }

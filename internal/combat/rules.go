@@ -83,9 +83,10 @@ type Rules interface {
 	// boundary to non-water weapons; Strict and Community preserve retention.
 	ReleaseSubmergedTarget(weapon *content.WeaponDef, target *units.Unit, terrain *world.Terrain) bool
 	// ReissueRestoredAim reports whether a save load drops an Aim request that
-	// was saved unanswered. Strict and Community keep the request, as retail
-	// does [08 R-SAVE-WEAPON-01]; Modern drops it, because the load cuts the
-	// request off from its answer (DESIGN_UNITS_ORDERS_COB "Modern aim re-issue").
+	// was saved unanswered. Strict keeps the request, as retail does
+	// [08 R-SAVE-WEAPON-01]; Community and Modern drop it, because the load cuts
+	// the request off from its answer (DESIGN_UNITS_ORDERS_COB "Modern aim
+	// re-issue").
 	ReissueRestoredAim() bool
 	// DetonationBroadcast answers whether central impact should run the
 	// area-damage-and-broadcast call. The same answer drives map markers.

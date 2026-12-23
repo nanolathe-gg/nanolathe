@@ -62,11 +62,11 @@ func TestRestoredAimPreservesNextWeaponDecision(t *testing.T) {
 
 // A unit saved while its Aim script is still running loses that script's
 // answer: the load restores the thread without its completion receiver
-// [08 R-SAVE-02 §9]. Strict and Community keep the unanswerable request, so
-// the slot holds its target without firing [08 R-SAVE-WEAPON-01]. Modern asks
-// again and fires (issue #235).
+// [08 R-SAVE-02 §9]. Strict keeps the unanswerable request, so the slot holds
+// its target without firing [08 R-SAVE-WEAPON-01]. Community and Modern ask
+// again and fire (issue #235).
 // Nanolathe Modern policy: DESIGN_UNITS_ORDERS_COB "Modern aim re-issue".
-func TestLoadMidAimFiresAgainOnlyUnderModern(t *testing.T) {
+func TestLoadMidAimFiresAgainExceptUnderStrict(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		rules Rules
@@ -74,7 +74,7 @@ func TestLoadMidAimFiresAgainOnlyUnderModern(t *testing.T) {
 	}{
 		{"unbound", nil, false},
 		{"strict", StrictRules{}, false},
-		{"community", CommunityRules{}, false},
+		{"community", CommunityRules{}, true},
 		{"modern", &ModernRules{}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
