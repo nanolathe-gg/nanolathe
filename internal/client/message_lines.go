@@ -68,6 +68,21 @@ func (c *Client) messageColumnTop() int {
 	return int(top) + 20
 }
 
+// DrawMessageColumn paints this frame's message column once, at the point
+// the UI stage calls it. Retail's composer paints the column after the slide
+// strip and the network meter and before the developer overlays and the
+// in-battle options unfold, so the options window and the windows it opens
+// (the save and load dialogs among them) cover the lines beneath them
+// [07 R-HUD-03 §14.4]. A frame with no column to draw, and a second call in
+// one frame, do nothing.
+func (c *Client) DrawMessageColumn() {
+	if c == nil || !c.messageColumnPending {
+		return
+	}
+	c.messageColumnPending = false
+	c.drawMessageLines()
+}
+
 // drawMessageLines is the master-composer message column. Unit captions use
 // the no-speaker sentinel, so they draw directly at x=138; the same consumer
 // also handles chat and announcement lines [07 R-HUD-03 §14.4].

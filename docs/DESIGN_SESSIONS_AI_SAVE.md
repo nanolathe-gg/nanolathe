@@ -115,6 +115,13 @@ until close; the summary painter indexes that copy by the saved side ordinal
 [08 R-SAVE-02 §3]. Load preparation retains the dialog, selection and buffers
 through refusal; the invalid-save message covers the same load screen. Only a
 successful route commit releases that dialog [08 R-SAVE-02 §2].
+`LOAD` reaches the battle through the loading screen [07 R-FE-01 §8]. The
+restore runs to completion on the render thread, so the windowed host
+presents the loading picture first, bars at rest, and starts the restore at
+the next step; over a battle surface larger than 640x480 the unscaled picture
+is centred on palette index 0. The list fill alone decides whether the
+dialog's scrollbar shows, so a refresh never brings back one the list does
+not need.
 The dialog mirrors the widget's initial row-zero selection after list fill,
 so the highlighted first save is immediately loadable and its summary and
 name match the selected file [07 R-FE-02 §5] [08 R-SAVE-02 §1].

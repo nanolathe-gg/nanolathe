@@ -1029,6 +1029,10 @@ func (h *retailBattleHUD) draw(c *client.Client, b *battleSession, presented cli
 	// The network layout already uses physical chrome/message/FPS bounds.
 	// Record it outside affine regions (DESIGN_INTERFACE_HUD_INPUT §3.3).
 	h.drawOnlineNetwork(c, b)
+	// The message column follows the network meter and precedes the developer
+	// overlays and every battle window, so ARMOPT and the save and load
+	// dialogs it opens paint over the lines [07 R-HUD-03 §14.4].
+	c.DrawMessageColumn()
 	h.drawReplayOverlay(c, b)
 	// These two hang below the top strip, aligned to its resource readouts.
 	c.BeginChromeRegion(rail)

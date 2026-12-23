@@ -639,6 +639,13 @@ func (g *gameShell) drawLoadingScreen(c *client.Client) {
 		y := int(math.Trunc(float64(screenH) - float64(g.retailTextHeight())*1.5))
 		g.drawRetailString(c, title, screenW/2-width/2, y, -1, g.guiColor(retailLoadTitleColor))
 	}
+	g.drawLoadingBars(c, l, 0, 0)
+	g.drawRemasterProgress(c)
+}
+
+// drawLoadingBars paints the six progress rows with the authored screen's
+// origin at (ox, oy) [07 "The loading screen"].
+func (g *gameShell) drawLoadingBars(c *client.Client, l *loadingState, ox, oy int) {
 	lightbar := g.retailLightBarFrame()
 	for i := range retailLoadBars {
 		percent := int(l.percent[i].Load())
@@ -658,14 +665,13 @@ func (g *gameShell) drawLoadingScreen(c *client.Client) {
 		// Retail's order within a row is label, fill, grille. The label is at
 		// x=0x5a and the bar at x=0xcd, so they never overlap, but keep the
 		// order anyway.
-		g.drawRetailStringLit(c, row.label, retailLoadLabelX, row.y, -1, fill, l.flash[i])
+		g.drawRetailStringLit(c, row.label, ox+retailLoadLabelX, oy+row.y, -1, fill, l.flash[i])
 		// left..left+percent*7/2 inclusive, top..top+20 inclusive.
-		c.UIFillRect(retailLoadBarX, row.y, percent*7/2+1, retailLoadBarBottom+1, fill)
+		c.UIFillRect(ox+retailLoadBarX, oy+row.y, percent*7/2+1, retailLoadBarBottom+1, fill)
 		if lightbar != nil {
-			blitRetailFrame(c, lightbar, retailLoadBarX, row.y)
+			blitRetailFrame(c, lightbar, ox+retailLoadBarX, oy+row.y)
 		}
 	}
-	g.drawRemasterProgress(c)
 }
 
 // loadingRestrictionLines are the loading screen's unit-restriction lines
