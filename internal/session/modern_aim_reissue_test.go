@@ -6,6 +6,8 @@ import (
 	"github.com/nanolathe-gg/nanolathe/internal/cob"
 	"github.com/nanolathe-gg/nanolathe/internal/combat"
 	"github.com/nanolathe-gg/nanolathe/internal/orders"
+	"github.com/nanolathe-gg/nanolathe/internal/pool"
+	"github.com/nanolathe-gg/nanolathe/internal/save"
 	"github.com/nanolathe-gg/nanolathe/internal/units"
 )
 
@@ -44,6 +46,35 @@ func TestOrderSlotVerbsDropAimOnlyUnderModern(t *testing.T) {
 					t.Fatalf("%s %s targeted=%v: aim request dropped=%v, want %v", set.Name, verb.name, targeted, !slot.Aim.IssueBit, dropped)
 				}
 			}
+		}
+	}
+}
+
+// A battle load applies the bound rule set's answer to a request saved
+// unanswered: Modern drops it so the slot aims again, while Strict and
+// Community restore it pending as retail does [08 R-SAVE-WEAPON-01].
+// Nanolathe Modern policy: DESIGN_UNITS_ORDERS_COB "Modern aim re-issue".
+func TestRetailRestoreDropsUnansweredAimOnlyUnderModern(t *testing.T) {
+	for _, set := range reservedRuleSets() {
+		_, modern := set.Combat.(*combat.ModernRules)
+		s, ids := newRestoreCoreFixture(t, 1)
+		s.Combat = &combat.Service{}
+		s.bindRuleServices(set)
+		saved := s.Units.Unit(ids[0].handle).SlotAt(0)
+		saved.Flags = units.SlotFlagEnabled | units.SlotFlagAimLatch
+		resolve := func(h pool.Handle) (uint16, bool) { return uint16(h), true }
+		data, err := units.RetailUnitImage(s.Units.Unit(ids[0].handle), 0, resolve, resolve, units.RetailUnitWriterScratch{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		saved.Flags = 0
+		image := &save.BattleImage{Units: save.UnitImage{Records: []save.UnitRecord{{StableID: ids[0].stableID, Data: data}}}}
+		if err := RestoreRetailBattleCore(&RetailBattleStage{Session: s, StableUnit: stableUnitMap(ids), Image: image}); err != nil {
+			t.Fatalf("%s: %v", set.Name, err)
+		}
+		slot := s.Units.Unit(ids[0].handle).SlotAt(0)
+		if slot.Aim.IssueBit == modern || (slot.Flags&units.SlotFlagAimLatch == 0) != modern {
+			t.Fatalf("%s: restored request held=%t, want %t", set.Name, slot.Aim.IssueBit, !modern)
 		}
 	}
 }

@@ -27,6 +27,11 @@ func (*ModernRules) ReleaseSubmergedTarget(weapon *content.WeaponDef, target *un
 		wholeYWord(target.Y)+modelTop(target) <= int32(terrain.SeaLevel)
 }
 
+// ReissueRestoredAim lets a unit saved while still aiming aim again after the
+// load. Nanolathe Modern policy: docs/DESIGN_UNITS_ORDERS_COB.md "Modern aim
+// re-issue".
+func (*ModernRules) ReissueRestoredAim() bool { return true }
+
 // AreaVictims carries CP-DMG-1 but applies the approved Nanolathe Modern
 // policy that lifts only the six-overflow-entry capacity. All eligibility,
 // ordering and per-explosion de-duplication remain Community's contract.

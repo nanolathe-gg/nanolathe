@@ -71,6 +71,24 @@ func DropAimRequest(s *units.Slot) {
 	s.Flags &^= units.SlotFlagAimLatch
 }
 
+// SettleRestoredAims runs once per unit after a save load has restored its
+// script and weapon slots. The script restore deliberately leaves completion
+// receivers empty [08 R-SAVE-02 §9], so a request saved before its answer can
+// never be granted, and its held latch stops the slot asking again. When the
+// rules say so, that request is dropped and the slot's next visit dispatches a
+// fresh Aim. An answered request keeps its readiness word and latch.
+// Nanolathe Modern policy: docs/DESIGN_UNITS_ORDERS_COB.md "Modern aim re-issue".
+func (s *Service) SettleRestoredAims(u *units.Unit) {
+	if u == nil || !s.rules().ReissueRestoredAim() {
+		return
+	}
+	for idx := 0; idx < NumSlots; idx++ {
+		if slot := u.SlotAt(idx); slot != nil && slot.Aim.IssueBit && !slot.Aim.Ready {
+			DropAimRequest(slot)
+		}
+	}
+}
+
 // SetManualWeaponTarget installs a target on one slot, when target is nonzero,
 // while preserving the asynchronous Aim latch. A zero target is the order-side
 // manual-mode latch without a target.

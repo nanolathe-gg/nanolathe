@@ -344,6 +344,7 @@ func RestoreRetailBattleCore(stage *RetailBattleStage) error {
 		}); err != nil {
 			return fmt.Errorf("session: retail restore: unit %d weapon targets: %w", rec.StableID, err)
 		}
+		s.Combat.SettleRestoredAims(owner)
 		stage.unitProgress[id] = retailUnitRestored
 		processing[id] = false
 		return nil
