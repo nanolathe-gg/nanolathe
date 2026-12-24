@@ -814,7 +814,7 @@ keeps the request. A script that does not end its Aim thread on
 receiver, and the drift gate still checks the newest geometry
 [04 R-CB-01 §6][06 R-WPN-05 §4].
 
-**After a save load (issue #235, 2026-12-23).** Retail restores a pending Aim
+**After a save load — user-authorized 2026-12-24, issue #235.** Retail restores a pending Aim
 request as pending but not the script callback that would answer it, so the slot
 waits until something empties its target [08 R-SAVE-WEAPON-01]
 [08 R-SAVE-02 §9]. A stationary gun under `Guard_NoMove` can hold one target for
