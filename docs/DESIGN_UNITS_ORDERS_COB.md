@@ -814,14 +814,36 @@ keeps the request. A script that does not end its Aim thread on
 receiver, and the drift gate still checks the newest geometry
 [04 R-CB-01 §6][06 R-WPN-05 §4].
 
+**After a save load — user-authorized 2026-12-24, issue #235.** Retail restores a pending Aim
+request as pending but not the script callback that would answer it, so the slot
+waits until something empties its target [08 R-SAVE-WEAPON-01]
+[08 R-SAVE-02 §9]. A stationary gun under `Guard_NoMove` can hold one target for
+the rest of the battle: it reads Ready, never fires, and saves the same state
+again. A Stop order frees it by emptying the slot.
+`combat.Rules.ReissueRestoredAim` answers true under Modern and Community 3.9, which share this save policy as
+they share [save unit limits](DESIGN_SESSIONS_AI_SAVE.md#modern-save-unit-limits);
+it is not a claim about the Community patch. Once a unit's
+script and weapon slots are restored, `combat.Service.SettleRestoredAims` clears
+the request latch and its mirror on every slot whose request has no answer yet,
+so the slot's next visit dispatches a fresh Aim. An answered request keeps its
+latch and readiness word and may fire at once. A script that had already
+answered zero also reads as unanswered and is asked again. Strict 3.1 keeps the
+retail state. The save bytes are unchanged, so a save written with the stuck
+request recovers when either loads it. The order-side clear above stays
+Modern's alone.
+
 **Boundaries.** The policy adds no state, save bytes, RNG draw or resource
-debit. A switch of rule set takes effect at the next order-side clear. The
-fresh Aim is the slot's ordinary dispatch, with its normal callbacks.
+debit. A switch of rule set takes effect at the next order-side clear; the load
+half applies the rules the battle is loaded under. The fresh Aim is the slot's
+ordinary dispatch, with its normal callbacks.
 
 **Verification.** `automatic_target_modern_test.go` locks the drop for explicit
 releases and its absence for the preserved handoff and Strict.
 `modern_aim_reissue_test.go` in `internal/session` locks the composed adapter
-verbs under all three reserved rule sets, for targeted and empty slots.
+verbs under all three reserved rule sets, for targeted and empty slots, and the
+battle load's answer to an unanswered request. `aim_restore_test.go` in
+`internal/combat` saves a unit mid-Aim and locks that it fires after the load
+under Community and Modern but not Strict, and that an answered request is kept.
 `rules_test.go` keeps the Strict answer and allocation-free dispatch.
 
 ### Modern infection

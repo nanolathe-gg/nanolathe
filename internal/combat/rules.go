@@ -82,6 +82,12 @@ type Rules interface {
 	// released before aim or launch. Modern applies the acquisition height
 	// boundary to non-water weapons; Strict and Community preserve retention.
 	ReleaseSubmergedTarget(weapon *content.WeaponDef, target *units.Unit, terrain *world.Terrain) bool
+	// ReissueRestoredAim reports whether a save load drops an Aim request that
+	// was saved unanswered. Strict keeps the request, as retail does
+	// [08 R-SAVE-WEAPON-01]; Community and Modern drop it, because the load cuts
+	// the request off from its answer (DESIGN_UNITS_ORDERS_COB "Modern aim
+	// re-issue").
+	ReissueRestoredAim() bool
 	// DetonationBroadcast answers whether central impact should run the
 	// area-damage-and-broadcast call. The same answer drives map markers.
 	DetonationBroadcast(s *Service, p *Projectile, weapon *content.WeaponDef) bool
@@ -324,6 +330,10 @@ func (StrictRules) SlotMayFire(*Service, *units.Unit, *content.WeaponDef, *world
 func (StrictRules) ReleaseSubmergedTarget(*content.WeaponDef, *units.Unit, *world.Terrain) bool {
 	return false
 }
+
+// ReissueRestoredAim is retail's answer: a saved pending request stays pending
+// after a load, with nothing left to answer it [08 R-SAVE-WEAPON-01].
+func (StrictRules) ReissueRestoredAim() bool { return false }
 
 func (StrictRules) DetonationBroadcast(*Service, *Projectile, *content.WeaponDef) bool {
 	return true

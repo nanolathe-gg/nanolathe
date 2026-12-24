@@ -6,6 +6,12 @@ import (
 	"github.com/nanolathe-gg/nanolathe/internal/world"
 )
 
+// ReissueRestoredAim lets a unit saved with an unanswered Aim aim again after
+// the load. Modern shares this answer. It is Nanolathe save policy, not a
+// claim about the Community patch: docs/DESIGN_UNITS_ORDERS_COB.md "Modern aim
+// re-issue".
+func (CommunityRules) ReissueRestoredAim() bool { return true }
+
 // VeteranLevel applies authored thresholds only when the selected Community
 // table enables CP-UD-1. Modern embeds this implementation; Strict never reads
 // the parsed metadata.
