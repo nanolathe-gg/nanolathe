@@ -3287,7 +3287,7 @@ as local chat. The implemented handlers are:
 | `Clock` | toggle and persist the stand-alone battle-clock bit; draw the committed unsigned tick in the late HUD layer |
 | `ShowRanges` | toggle detailed terrain-following range rings and labels inside the existing Shift-held overlay; Modern saves the preference and adds stationary weapon rings independent of orders; Classic retains its process-only descriptor walk; initially off unless the content profile opts in; placement shares its weapon-ring renderer (DESIGN_GPU_RENDERER §20); no simulation writes |
 | `FPS` | toggle the process-local modern battle FPS counter (DESIGN_GPU_RENDERER §13.5); initially off, retained across battles, with no settings or simulation writes |
-| `Dither` | toggle the live current-fog pattern selector and persist `0` or `1` immediately |
+| `Dither` | toggle the live current-fog pattern selector and persist `0` or `1` immediately; presentation only, so an online battle runs it the same way on its own client (DESIGN_MULTIPLAYER §7.1) |
 | `TShadow`, `FShadow` | toggle vehicle or feature shadows independently; persist on the next settings write |
 | `MusicMode n` | set the signed desired category through the existing music controller; fade/delay timers use the busy presentation pump and do not write settings |
 | `CDPlay n`, `CDStop` | use the existing music controller; argument zero runs its enabled music tick |
@@ -3382,8 +3382,11 @@ battle opens `TALK.GUI`, whose form cannot change the stored mode, so it
 stays "everyone"; `TALK2.GUI`'s recipient controls are a `TODO(question)`
 at `openTalk`, as is whether a prefix digit is the slot index or the slot
 plus one (the placeholder reads the index). A watcher, or a seat whose
-result is final, cannot open chat. A `+` line runs its command as in
-single-player and is then sent to everyone. Received names come from each
+result is final, cannot open chat. Of the `+` lines only `BigBrother`,
+`NoShake`, `Logo`, `SwitchAlt`, `FPS`, `Net`, `Dither` and the sharing
+lines below run online (DESIGN_MULTIPLAYER §7.1); any other posts
+`This +command is unavailable in multiplayer games`, and either way the
+line is then sent as chat to its recipients. Received names come from each
 receiver's own copy of the sender's row, so only the text travels. The
 loopback play test and replay playback post lines locally only. Chat
 changes no tick and is never recorded

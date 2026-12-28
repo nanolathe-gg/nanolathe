@@ -90,3 +90,35 @@ func TestDitherSettingsCommandAndRestoreLifecycle(t *testing.T) {
 		t.Fatalf("battle RESTORE changed DitheredFog = %d/%t, want retained", shell.display.DitheredFog, cl.DitheredFog())
 	}
 }
+
+// `+Dither` is a mask-1 settings entry, no cheat, whose bit only the fog
+// presenter reads [07 R-CAM-01 §6][07 R-FE-01 §11][03 R-RR16-A §2], so an
+// online battle runs it as single-player does: this client's fog pattern
+// flips and persists, no command reaches the session or the relay, and the
+// line goes out as chat to its own recipients (DESIGN_MULTIPLAYER §7.1).
+func TestOnlineDitherIsLocalPresentation(t *testing.T) {
+	t.Setenv(settings.EnvPath, filepath.Join(t.TempDir(), "settings.json"))
+	b, link, _ := chatTestBattle(t)
+	driver := b.multiplayer.driver.(*testLocalBattleDriver)
+	pending := len(b.sess.PendingHumanCommands())
+	b.chat.mode = chatToAllies
+	for i, want := range []bool{true, false} {
+		b.commitLocalChat("+Dither")
+		stored, err := settings.Load()
+		if err != nil || b.cl.DitheredFog() != want || stored.Display.DitheredFogEnabled() != want {
+			t.Fatalf("online +Dither %d: live %t stored %d, want %t: %v", i, b.cl.DitheredFog(), stored.Display.DitheredFog, want, err)
+		}
+	}
+	if len(driver.commands) != 0 || len(b.sess.PendingHumanCommands()) != pending {
+		t.Fatalf("online +Dither sent seat commands %+v, pending %+v", driver.commands, b.sess.PendingHumanCommands())
+	}
+	for _, line := range chatLines(b) {
+		if line.Text == "This +command is unavailable in multiplayer games" {
+			t.Fatal("online +Dither was refused")
+		}
+	}
+	allies := fakeChatSend{1 << 3, "+Dither"}
+	if len(link.sent) != 2 || link.sent[0] != allies || link.sent[1] != allies {
+		t.Fatalf("online +Dither chat %+v, want two lines to the allies", link.sent)
+	}
+}

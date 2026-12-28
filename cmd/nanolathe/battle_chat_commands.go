@@ -170,12 +170,15 @@ func (b *battleSession) dispatchLocalCommand(text string) (cheat bool) {
 	}
 	if b.onlineBattle() {
 		// Online play has no cheat permission. Keep the established local
-		// interface gestures and the share commands; refuse every other
-		// +command before developer dispatch and exact-unit spawn fallbacks.
-		// The line is still sent as chat (commitLocalChat).
+		// interface gestures, the local displays and the share commands;
+		// refuse every other +command before developer dispatch and
+		// exact-unit spawn fallbacks. The line is still sent as chat
+		// (commitLocalChat).
 		switch strings.ToLower(words[0]) {
-		case "bigbrother", "noshake", "logo", "switchalt", "fps", "net":
-			// Local displays and interface gestures only.
+		case "bigbrother", "noshake", "logo", "switchalt", "fps", "net", "dither":
+			// Local displays and interface gestures only. Dither is a mask-1
+			// settings entry whose bit only the fog presenter reads
+			// [07 R-CAM-01 §6][03 R-RR16-A §2]; it reaches no seat command.
 		case "sharemetal", "shareenergy", "sharemapping", "shareradar", "shareall", "setsharemetal", "setshareenergy", "give":
 			// Seat commands acting for this seat (battle_share_commands.go).
 			if !b.onlineShareCommand(words) {
@@ -542,6 +545,9 @@ func (b *battleSession) dispatchLocalCommand(text string) (cheat bool) {
 		// options page's rows and persist in the presentation block.
 		b.toggleEffectChatSetting(strings.ToLower(words[0]))
 	case "dither":
+		// The current-fog pattern selector, presentation only in every
+		// session kind: it writes the client and the settings file, never the
+		// session, so an online battle and a playback run it as is.
 		if b.cl == nil {
 			return
 		}
