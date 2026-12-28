@@ -2807,7 +2807,13 @@ tick after each update and stays on the synchronous path, as do `--shot`,
 film, the benchmarks and headless runs; nothing but the window sets
 `Client.SetAsyncSimulation`. Switching to Original (F10 or the saved
 preference) calls the client's `JoinSimulation` hook, which joins and stops the
-goroutine before presentation reads the committed buffer unpinned again.
+goroutine before presentation reads the committed buffer unpinned again. An
+online battle, a replay playback and a replay takeover start no goroutine even
+in the modern window: they run their granted or recorded ticks inside the host
+step. The client is still asynchronous, so its Draw still leaves audio to the
+host, and with no batch to join the host step drains audio itself after its
+pumps and input (`drainSynchronousAudio`). Without that drain an online battle
+in the modern window played only its music and interface cues (#242).
 
 **The order — Nanolathe host policy.** Every decision stays on the game
 goroutine, in the order the synchronous step made it (`cmd/nanolathe/battle_sim.go`):

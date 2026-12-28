@@ -37,6 +37,10 @@ import (
 // synchronous view — so everything the host applies at the join is in place
 // before a publication is drawn, and a pre-recorded pass and the Draw that
 // consumes it name the same pair.
+//
+// An online battle, a replay playback and a replay takeover start no
+// goroutine: their ticks run inside the host step, and the host step drains
+// their audio after its pumps and input (drainSynchronousAudio).
 
 // simRun is one launched batch.
 type simRun struct {
@@ -196,6 +200,25 @@ func (b *battleSession) joinSimulation(cl *client.Client) {
 	if cl != nil {
 		cl.TickPresentationAudio()
 	}
+}
+
+// drainSynchronousAudio drains audio at the end of the host step for a battle
+// that runs its ticks inside that step while the window is asynchronous: an
+// online battle, a replay playback and a replay takeover, which
+// syncSimulationMode keeps off the simulation goroutine. An asynchronous
+// client's Draw leaves the drain to the host step (BeginPresentationFrame), and
+// joinSimulation, the host step's drain for every other battle, has no batch to
+// join here. Without this nothing drained the committed events or popped the
+// voice queue, so an online battle in the modern window played its music
+// (pumped by the shell) and its interface cues (played directly) and nothing
+// else: no acknowledgements, weapon, explosion or build sounds (#242). It runs
+// after the pumps and the input, as the synchronous Draw's drain does, with
+// the session quiescent on the game goroutine [03 §8.3][I6].
+func (b *battleSession) drainSynchronousAudio(cl *client.Client) {
+	if b == nil || b.sess == nil || b.sim != nil || cl == nil || !cl.AsyncSimulation() {
+		return
+	}
+	cl.TickPresentationAudio()
 }
 
 // launchSimulation starts the batch this host step prepared. Until the join,
