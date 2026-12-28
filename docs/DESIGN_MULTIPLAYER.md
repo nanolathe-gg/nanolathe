@@ -855,6 +855,20 @@ Every `HumanCommandKind` falls into one of four classes:
 | `ShootAll` | Toggles bit 10 of the per-machine options word, ungated `[07 R-CAM-01 §6]`; while it is set, autonomous acquisition's check 2 admits every candidate for every shooter `[06 §3.2]`. | **No online form yet**: retail's bit acts only for one machine's shooters, and its seat semantics and cheat permission (Q8) are not designed, so the client refuses the line and every codec and receiver refuses kind 45. Single-player toggles the battle's combat gate and records it as replay kind 45 from schema 4 (DESIGN_INTERFACE_HUD_INPUT §3.9). |
 | `Gameplay` | Switches the rule set at the phase-1 boundary (DESIGN_GAMEPLAY_RULES §5). | **Lobby only**; refused in a lockstep battle. |
 
+**Typed `+` lines online.** An online battle runs only these typed
+lines: `+BigBrother`, `+NoShake` and `+Logo` (local above), the host
+preference `+SwitchAlt` and displays `+FPS` and `+Net`, the current-fog
+pattern `+Dither`, and the seat commands `+ShareMetal` … `+SetShareEnergy`
+and `+Give`. `+Dither` is a mask-1 settings entry, no cheat, whose bit only
+the fog presenter reads `[07 R-CAM-01 §6]` `[03 R-RR16-A §2]`: online, as
+in single-player, it flips this client's pattern and stored preference,
+sends no command and changes nothing another seat sees. A replay
+playback takes the same local lines. Every other line posts
+`This +command is unavailable in multiplayer games` before developer
+dispatch or the unit-name fallback, and the line is still sent as chat
+(DESIGN_INTERFACE_HUD_INPUT "Online battle chat";
+`TestOnlineDitherIsLocalPresentation`).
+
 ### 7.2 Attribution and validation
 
 Receiver-side authorization is Nanolathe's contract; retail checks roles
