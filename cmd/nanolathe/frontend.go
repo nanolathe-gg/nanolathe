@@ -1170,6 +1170,9 @@ func (g *gameShell) step(delta float64, cl *client.Client) {
 				return
 			}
 			battle.viewerStep(delta, cl)
+			// A battle whose ticks ran inside this step drains its audio here;
+			// the others drain at the next step's join (battle_sim.go).
+			battle.drainSynchronousAudio(cl)
 			// The sub-ticks this step released run on the simulation goroutine
 			// from here until the next step joins them (battle_sim.go).
 			battle.launchSimulation(cl)
